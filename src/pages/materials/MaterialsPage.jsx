@@ -58,18 +58,26 @@ export default function MaterialsPage() {
     setBusy(true);
     try {
       const rows = upload.rows;
-      // Photos go up first, four at a time; a retry skips the ones already uploaded.
+      // Photos go up first, two at a time; a retry skips the ones already uploaded.
       const pending = rows.filter((r) => r.image && !r.photo_path);
-      let done = rows.filter((r) => r.image).length - pending.length; const total = done + pending.length; let next = 0;
+      let done = rows.filter((r) => r.image).length - pending.length; const total = done + pending.length; let next = 0; let failed = false;
       const worker = async () => {
         while (next < pending.length) {
           const row = pending[next++];
-          try { row.photo_path = (await itemsApi.upload(await shrinkImage(row.image))).data.path; }
-          catch (e) { throw Object.assign(new Error(e.message), { fields: { [`Row ${row.row}`]: `Photo could not be uploaded: ${e.message}` } }); }
+          // Shared hosting sometimes refuses a request when several arrive together: wait and try again.
+          for (let attempt = 1; !row.photo_path; attempt++) {
+            if (failed) return;
+            try { row.photo_path = (await itemsApi.upload(await shrinkImage(row.image))).data.path; }
+            catch (e) {
+              const retry = attempt < 5 && (e.status === 0 || e.status >= 500 || e.status === 429);
+              if (!retry) { failed = true; throw Object.assign(new Error(e.message), { fields: { [`Row ${row.row}`]: `Photo could not be uploaded: ${e.message} Click Import again to continue from here.` } }); }
+              await new Promise((ok) => setTimeout(ok, 1500 * attempt));
+            }
+          }
           setUpload((u) => ({ ...u, progress: `Uploading photos ${++done} of ${total}…` }));
         }
       };
-      if (pending.length) await Promise.all([worker(), worker(), worker(), worker()]);
+      if (pending.length) await Promise.all([worker(), worker()]);
       setUpload((u) => ({ ...u, progress: 'Saving materials…' }));
       const category = upload.needCategory ? cat.categories.find((c) => String(c.id) === String(upload.category_id))?.name : null;
       const r = await materialsApi.bulk(rows.map(({ image, row, ...m }) => (category ? { ...m, category } : m)));
