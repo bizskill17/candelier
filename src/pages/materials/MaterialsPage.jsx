@@ -1,6 +1,6 @@
 import Pagination, { usePagination } from '../../components/Pagination';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Pencil, Search, Upload, Download, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Search, Upload, Trash2 } from 'lucide-react';
 import { materialsApi, api as mastersApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
@@ -19,10 +19,9 @@ import { shrinkImage } from '../../components/Photo';
 
 const UNITS = ['Nos', 'Pcs', 'Set', 'Pair', 'Mtr', 'Ft', 'Kg', 'g', 'Box', 'Pkt', 'Roll', 'Coil', 'Ltr'];
 export default function MaterialsPage() {
-  const { canEdit, canCreateStock, isAdmin } = useAuth();
+  const { canEdit, canCreateStock } = useAuth();
   const toast = useToast();
   const cat = useCatalog();
-  const [clearing, setClearing] = useState(null); // { text, busy, error }: typed confirmation before deleting every material
   const file = useRef(null);
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
@@ -34,10 +33,6 @@ export default function MaterialsPage() {
   useEffect(load, [load]);
   const refresh = () => { load(); cat.refresh(); };
   const toggle = async (m) => { try { const r = await materialsApi.setStatus(m.id, !m.is_active); toast(r.message); refresh(); } catch (e) { toast(e.message, 'error'); } };
-  const template = () => {
-    const blob = new Blob(['\uFEFFName,Code,Colour,Size,Category,Photo,Unit,Opening Qty\r\n'], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'materials-template.csv'; a.click(); URL.revokeObjectURL(url);
-  };
   const readUpload = async (e) => {
     const selected = e.target.files?.[0]; e.target.value = '';
     if (!selected) return;
@@ -86,19 +81,13 @@ export default function MaterialsPage() {
     catch (e) { setUpload((u) => ({ ...u, progress: '', errors: e.fields || { Import: e.message } })); }
     finally { setBusy(false); }
   };
-  const clearAll = async () => {
-    setClearing((c) => ({ ...c, busy: true, error: '' }));
-    try { const r = await materialsApi.clear(clearing.text.trim()); toast(r.message); setClearing(null); refresh(); }
-    catch (e) { setClearing((c) => ({ ...c, busy: false, error: e.fields?.confirm || e.message })); }
-  };
   const q = search.trim().toLowerCase();
   const list = (rows || []).filter((m) => `${m.material_code || ''} ${m.name} ${m.color || ''} ${m.size || ''} ${m.category_name} ${m.unit}`.toLowerCase().includes(q));
   const pagination = usePagination(list, q);
   return <div className="mx-auto max-w-6xl space-y-4">
     <div className="flex flex-wrap gap-2">
       <label className="flex min-w-52 flex-1 items-center gap-2 rounded-lg border bg-white px-3 py-2"><Search size={16} /><input aria-label="Search materials" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, material, size or category…" className="w-full text-sm outline-none" /></label>
-      {canCreateStock && <><button onClick={template} className="flex items-center gap-1 rounded-lg border bg-white px-3 py-2 text-sm"><Download size={15} /> Template</button><button onClick={() => file.current.click()} className="flex items-center gap-1 rounded-lg border bg-white px-3 py-2 text-sm"><Upload size={15} /> Bulk Upload</button><input ref={file} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={readUpload} /><button onClick={() => setEditing({})} className="flex items-center gap-1 rounded-lg bg-brand-600 px-4 py-2 text-sm text-white"><Plus size={16} /> Add</button></>}
-      {isAdmin && rows?.length > 0 && <button onClick={() => setClearing({ text: '', error: '' })} className="flex items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-red-700"><Trash2 size={15} /> Clear All</button>}
+      {canCreateStock && <><button onClick={() => file.current.click()} className="flex items-center gap-1 rounded-lg border bg-white px-3 py-2 text-sm"><Upload size={15} /> Bulk Upload</button><input ref={file} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={readUpload} /><button onClick={() => setEditing({})} className="flex items-center gap-1 rounded-lg bg-brand-600 px-4 py-2 text-sm text-white"><Plus size={16} /> Add</button></>}
     </div>
     <div className={tableWrap}><div className="overflow-x-auto"><table className="w-full min-w-[900px] border-collapse text-sm"><thead className={theadCls}><tr>{['Material Code', 'Photo', 'Material Category', 'Material', 'Color', 'Size', 'Opening Qty', 'Unit', 'Status', 'Action'].map((t) => <th key={t} className={`${thCls} ${t === 'Opening Qty' ? 'text-right' : ''}`}>{t}</th>)}</tr></thead><tbody>
       {error && <tr><td colSpan={10} className={`${tdCls} text-red-600`}>{error} <button onClick={load}>Retry</button></td></tr>}
@@ -107,12 +96,6 @@ export default function MaterialsPage() {
       {pagination.rows.map((m) => <tr key={m.id}><td className={tdCls}>{m.material_code || <span className="text-xs text-amber-700">Code required</span>}</td><td className={tdCls}>{m.photo_path ? <PhotoThumb path={m.photo_path} title={m.name}/> : <span className="text-xs text-amber-700">Photo pending</span>}</td><td className={tdCls}>{m.category_name}</td><td className={`${tdCls} font-medium`}>{m.name}</td><td className={tdCls}>{m.color || '—'}</td><td className={tdCls}>{m.size || '—'}</td><td className={`${tdCls} text-right tabular-nums`}>{Number(m.opening_qty) || 0}</td><td className={tdCls}>{m.unit}</td><td className={tdCls}><Toggle checked={m.is_active} onChange={() => toggle(m)} disabled={!canEdit} label={m.is_active ? 'Active' : 'Inactive'} /></td><td className={tdCls}><button onClick={() => setEditing(m)} className="inline-flex items-center gap-1 text-brand-600"><Pencil size={14} /> {canEdit ? 'Edit' : 'Open'}</button></td></tr>)}
     </tbody></table></div><Pagination {...pagination} /></div>
     {editing && <MaterialForm material={editing} readOnly={editing.id ? !canEdit : !canCreateStock} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
-    {clearing && <Modal open title="Clear All Materials" onClose={() => !clearing.busy && setClearing(null)} footer={<><button disabled={clearing.busy} onClick={() => setClearing(null)} className="rounded-lg border px-3 py-2">Cancel</button><button disabled={clearing.busy || clearing.text.trim() !== 'DELETE ALL MATERIALS'} onClick={clearAll} className="btn-dismiss px-3 py-2 disabled:opacity-50">{clearing.busy ? 'Deleting…' : 'Delete everything'}</button></>}>
-      <p className="text-sm text-gray-700">This deletes all {rows?.length} materials and every record that uses them: BOQs, bookings, Material In, material issues, damage, samples, opening quantities and inventory. Orders stay, with their BOQ back to Pending. This cannot be undone.</p>
-      <label htmlFor="clear-confirm" className="mb-1 mt-4 block text-sm">Type <strong>DELETE ALL MATERIALS</strong> to confirm</label>
-      <input id="clear-confirm" autoComplete="off" value={clearing.text} onChange={(e) => setClearing({ ...clearing, text: e.target.value, error: '' })} className={inputCls(clearing.error)} />
-      {clearing.error && <p role="alert" className="mt-1 text-xs text-red-600">{clearing.error}</p>}
-    </Modal>}
     {upload && <Modal open wide title="Import Materials" onClose={() => !busy && setUpload(null)} footer={<><button disabled={busy} onClick={() => setUpload(null)} className="btn-dismiss px-3 py-2">Cancel</button><button disabled={busy || upload.blocked} onClick={importRows} className="rounded-lg bg-brand-600 px-4 py-2 text-white disabled:opacity-50">{busy ? (upload.progress || 'Importing…') : `Import ${upload.rows.length} materials`}</button></>}>
       <p className="mb-3 text-sm text-gray-600">Create the categories first. Unit must be one of: {UNITS.join(', ')}. Up to 500 rows per upload. Every row requires a unique Material Code. Photos can be added later by editing the material. Size and Opening Qty are optional; an Opening Qty goes into Inventory.</p>
       {upload.excel && <p className="mb-3 text-sm text-gray-600">Excel file: {upload.rows.filter((r) => r.image).length} of {upload.rows.length} rows have a photo. Rows without a Unit are saved as Pcs.</p>}

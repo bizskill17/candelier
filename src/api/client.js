@@ -72,7 +72,6 @@ export const authApi = {
 
 export const materialsApi = {
   bulk: (rows) => request('POST', 'materials/bulk', { body: { rows } }),
-  clear: (confirm) => request('POST', 'materials/clear', { body: { confirm } }),
   list: (params) => request('GET', 'materials', { params }),
   get: (id) => request('GET', `materials/${id}`),
   create: (body) => request('POST', 'materials', { body }),

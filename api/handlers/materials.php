@@ -15,7 +15,6 @@ const UNITS = ['Nos', 'Pcs', 'Set', 'Pair', 'Mtr', 'Ft', 'Kg', 'g', 'Box', 'Pkt'
 function materials_route(string $method, array $parts): void
 {
     if (($parts[0] ?? '') === 'bulk' && $method === 'POST') { json_out(material_bulk(request_body())); return; }
-    if (($parts[0] ?? '') === 'clear' && $method === 'POST') { json_out(material_clear(request_body())); return; }
     $id = isset($parts[0]) ? (int) $parts[0] : null;
     $sub = $parts[1] ?? null;
     if($id&&$sub==='photo'&&$method==='PATCH'){require_roles(['Admin','Store']);$p=clean_image_path(request_body()['photo_path']??'');if(!$p||!is_file(upload_root().'/'.$p)||!@getimagesize(upload_root().'/'.$p))throw new ApiError('Upload a valid material photo first.',422);material_find($id);db()->prepare('UPDATE materials SET photo_path=?,updated_at=? WHERE id=?')->execute([$p,now(),$id]);json_out(['data'=>material_find($id),'message'=>'Material photo updated.']);return;}
@@ -210,25 +209,6 @@ function material_bulk_rows(array $in): array
         throw $e;
     }
     return ['message' => count($clean) . ' materials imported.', 'count' => count($clean)];
-}
-
-// Removes every material together with every record that uses one: BOQ lines, bookings, Material In,
-// issues, damage, samples, opening stock and the stock ledger. Admin only, with a typed confirmation.
-function material_clear(array $in): array
-{
-    require_admin();
-    if (trim((string) ($in['confirm'] ?? '')) !== 'DELETE ALL MATERIALS') throw new ApiError('Type DELETE ALL MATERIALS to confirm.', 422, ['confirm' => 'Type DELETE ALL MATERIALS to confirm.']);
-    $pdo = db();
-    $count = (int) db_value('SELECT COUNT(*) FROM materials');
-    $pdo->beginTransaction();
-    try {
-        foreach (['sample_issues', 'sample_moves', 'sample_legacy_review', 'bookings', 'boq_lines', 'stock_moves', 'stock_adjustments', 'opening_stock',
-                  'material_receipt_items', 'material_receipts', 'material_issue_items', 'material_issues', 'damage_items', 'damages',
-                  'material_variant_values', 'material_variants', 'material_spec_fields', 'materials'] as $table) $pdo->exec("DELETE FROM $table");
-        $pdo->prepare("UPDATE order_items SET boq_status = 'Pending', boq_draft_json = NULL, updated_at = :t WHERE boq_status <> 'Pending' OR boq_draft_json IS NOT NULL")->execute(['t' => now()]);
-        $pdo->commit();
-    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-    return ['message' => "$count materials and all their stock records deleted.", 'count' => $count];
 }
 
 function material_delete(int $id): array
