@@ -22,7 +22,7 @@ export const DAMAGE_REASONS = ['Broken', 'Defective', 'Lost', 'Other'];
 
 // Lines of material + specification + quantity, used by Opening Stock, Material In, Material Issue and Damage.
 //   infoColumns: [{ label, render: (line) => node }]  read-only columns before Quantity
-export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], defaultInventoryType='Normal', renderRowActions, singleLine = false }) {
+export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], defaultInventoryType='Normal', renderRowActions, singleLine = false, showPhoto = false }) {
   const cat = useCatalog();
   const [adding,setAdding]=useState(null),[photo,setPhoto]=useState(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState('');
   const savePhoto=async()=>{setPhotoBusy(true);setPhotoError('');try{await materialPhotoApi(photo.id,photo.path);await cat.refresh();setPhoto(null);}catch(e){setPhotoError(e.message);}finally{setPhotoBusy(false);}};
@@ -39,7 +39,7 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
   const th = 'border border-blue-400 px-3 py-2 text-left font-semibold';
   const td = 'border border-blue-200 px-2 py-2 align-top';
   const err = (idx, k) => errors[`lines.${idx}.${k}`];
-  const minW = 760 + (receipt?750:0) + infoColumns.length * 90 + (showDate ? 140 : 0) + (showReason ? 120 : 0);
+  const minW = 760 + (receipt?750:0) + (showPhoto&&!receipt?130:0) + infoColumns.length * 90 + (showDate ? 140 : 0) + (showReason ? 120 : 0);
 
   return (
     <><section className="overflow-hidden rounded-xl border border-blue-300 bg-white">
@@ -55,7 +55,7 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
               {showDate && <th className={`${th} w-36`}>Date</th>}
               <th className={`${th} w-44`}>Material Category</th>
               <th className={th}>Material</th>
-              {receipt&&<><th className={`${th} w-32`}>Photo</th><th className={`${th} w-44`}>Order By</th></>}
+              {(receipt||showPhoto)&&<th className={`${th} w-32`}>Photo</th>}{receipt&&<th className={`${th} w-44`}>Order By</th>}
               {infoColumns.map((c) => <th key={c.label} className={`${th} w-[5.5rem] text-right`}>{c.label}</th>)}
               <th className={`${th} w-28 text-right`}>Quantity</th>
               <th className={`${th} w-16`}>Unit</th>
@@ -86,7 +86,7 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
                     <div className="flex items-start gap-1"><div className="min-w-0 flex-1">{readOnly ? <div className="px-1 py-1.5 font-medium text-gray-900">{materialLabel(m?.name || l.material_name, m?.material_code || l.material_code, m?.color || l.color)}</div> : <SearchSelect id={`line-${idx}-material`} options={matOptions} value={l.material_id} onChange={(v) => setLine(idx, { category_id: categoryId, material_id: v, values: {} })} error={err(idx, 'material_id')} disabled={!cat.loaded || !categoryId} placeholder="Select material" />}</div>{receipt&&!readOnly&&<button type="button" aria-label={`Add material, line ${idx+1}`} onClick={()=>setAdding({type:'material',idx,category_id:categoryId})} className="shrink-0 rounded border px-2 py-1 text-brand-600">+</button>}</div>
                     {err(idx, 'material_id') && <p className="mt-1 text-xs text-red-600">{err(idx, 'material_id')}</p>}
                   </td>
-                  {receipt&&<><td className={td}>{m?.photo_path&&<PhotoThumb path={m.photo_path} title={m.name}/>} {!readOnly&&m&&<button type="button" aria-label={`Update material photo, line ${idx+1}`} onClick={()=>{setPhotoError('');setPhoto({id:m.id,name:m.name,path:m.photo_path||''});}} className="mt-1 block text-xs text-brand-700">Update Photo</button>}</td><td className={td}><SearchSelect aria-label={`Order by, line ${idx+1}`} options={users.filter(u=>u.is_active||String(u.id)===String(l.order_by_id)).map(u=>({value:u.id,label:u.name}))} value={l.order_by_id||''} onChange={v=>setLine(idx,{order_by_id:v})} disabled={readOnly} placeholder="Select user" clearable/></td></>}
+                  {(receipt||showPhoto)&&<td className={td}>{m?.photo_path?<PhotoThumb path={m.photo_path} title={m.name}/>:(!receipt&&<span className="block px-1 py-1.5 text-gray-300">—</span>)} {receipt&&!readOnly&&m&&<button type="button" aria-label={`Update material photo, line ${idx+1}`} onClick={()=>{setPhotoError('');setPhoto({id:m.id,name:m.name,path:m.photo_path||''});}} className="mt-1 block text-xs text-brand-700">Update Photo</button>}</td>}{receipt&&<><td className={td}><SearchSelect aria-label={`Order by, line ${idx+1}`} options={users.filter(u=>u.is_active||String(u.id)===String(l.order_by_id)).map(u=>({value:u.id,label:u.name}))} value={l.order_by_id||''} onChange={v=>setLine(idx,{order_by_id:v})} disabled={readOnly} placeholder="Select user" clearable/></td></>}
                   {infoColumns.map((c) => <td key={c.label} className={`${td} px-3 py-3 text-right tabular-nums`}>{c.render(l)}</td>)}
                   <td className={td}>
                     {readOnly ? <span className="block px-1 py-1.5 text-right tabular-nums">{l.quantity}</span> : (

@@ -161,14 +161,14 @@ export default function OpeningStock() {
       )}
       {formError && !deleting && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</div>}
       {!lines && (savedRows.length > 0
-        ? <StockLines title="Saved Opening Stock" lines={toStockLines(savedRows)} readOnly showDate renderRowActions={canEdit ? row => (
+        ? <StockLines title="Saved Opening Stock" lines={toStockLines(savedRows)} readOnly showDate showPhoto renderRowActions={canEdit ? row => (
             <div className="inline-flex gap-1">
               <button type="button" title="Edit opening stock" aria-label={`Edit opening stock for ${row.material_name}`} onClick={() => openForm(row)} className="rounded-md p-1.5 text-brand-600 hover:bg-brand-50"><Pencil size={16} /></button>
               <button type="button" title="Delete opening stock" aria-label={`Delete opening stock for ${row.material_name}`} onClick={() => { setFormError(''); setDeleting(row); }} className="rounded-md p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
             </div>
           ) : undefined} />
         : !lines && <p className="rounded-xl border bg-white p-6 text-center text-sm text-gray-600">No opening stock has been saved.</p>)}
-      {lines && <StockLines title={editId === null ? "Add Opening Stock" : "Edit Opening Stock"} singleLine={editId !== null} lines={lines} onChange={(ls) => { setLines(ls); setErrors({}); }} errors={errors} showDate />}
+      {lines && <StockLines title={editId === null ? "Add Opening Stock" : "Edit Opening Stock"} singleLine={editId !== null} lines={lines} onChange={(ls) => { setLines(ls); setErrors({}); }} errors={errors} showDate showPhoto />}
       {lines && canCreateStock && (
         <div className="sticky bottom-0 -mx-4 flex items-center justify-end gap-2 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
           <button onClick={closeForm} disabled={saving || reading} className="btn-dismiss px-3 py-2 disabled:opacity-60">Cancel</button>
