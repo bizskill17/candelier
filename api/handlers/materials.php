@@ -10,11 +10,12 @@
 //   GET    variants/catalog              every material with fields + every variant with its values (for suggestions)
 //   GET    variants/stats?ids=1,2&order_item_id=   live In Stock, Booked, Available, Booked (item), Consumed
 
-const UNITS = ['Nos', 'Pcs', 'Set', 'Pair', 'Mtr', 'Ft', 'Kg', 'g', 'Box', 'Roll', 'Coil', 'Ltr'];
+const UNITS = ['Nos', 'Pcs', 'Set', 'Pair', 'Mtr', 'Ft', 'Kg', 'g', 'Box', 'Pkt', 'Roll', 'Coil', 'Ltr'];
 
 function materials_route(string $method, array $parts): void
 {
     if (($parts[0] ?? '') === 'bulk' && $method === 'POST') { json_out(material_bulk(request_body())); return; }
+    if (($parts[0] ?? '') === 'clear' && $method === 'POST') { json_out(material_clear(request_body())); return; }
     $id = isset($parts[0]) ? (int) $parts[0] : null;
     $sub = $parts[1] ?? null;
     if($id&&$sub==='photo'&&$method==='PATCH'){require_roles(['Admin','Store']);$p=clean_image_path(request_body()['photo_path']??'');if(!$p||!is_file(upload_root().'/'.$p)||!@getimagesize(upload_root().'/'.$p))throw new ApiError('Upload a valid material photo first.',422);material_find($id);db()->prepare('UPDATE materials SET photo_path=?,updated_at=? WHERE id=?')->execute([$p,now(),$id]);json_out(['data'=>material_find($id),'message'=>'Material photo updated.']);return;}
@@ -79,7 +80,7 @@ function material_validate(?int $id, array $in, bool $allowMissingPhoto = false)
     $color = trim((string) ($in['color'] ?? ''));
     $size = trim((string) ($in['size'] ?? ''));
     if (mb_strlen($size) > 100 || preg_match('/[\x00-\x1F\x7F]/', $size)) $errors['size'] = 'Size can be up to 100 characters.';
-    elseif (db_value("SELECT COUNT(*) FROM materials WHERE LOWER(TRIM(name))=LOWER(:n) AND LOWER(TRIM(COALESCE(color,'')))=LOWER(:c) AND LOWER(TRIM(size))=LOWER(:s) AND id<>:id", ['n'=>$name,'c'=>$color,'s'=>$size,'id'=>$id??0])) $errors['name'] = 'This material, color and size combination already exists.';
+
     $opening = $in['opening_qty'] ?? null;
     if ($opening === '' ) $opening = null;
     if ($opening !== null && (!is_numeric($opening) || (float) $opening < 0 || (float) $opening > 99999999)) $errors['opening_qty'] = 'Enter an opening quantity of 0 or more.';
@@ -185,11 +186,9 @@ function material_bulk_rows(array $in): array
                 $cid = (int) db()->lastInsertId();
             }
             $data = material_validate(null, ['category_id' => $cid, 'name' => $row['name'] ?? '', 'color' => $row['color'] ?? '', 'size' => $row['size'] ?? '', 'opening_qty' => $row['opening_qty'] ?? null, 'photo_path' => $row['photo_path'] ?? '', 'unit' => $row['unit'] ?? '', 'material_code' => $row['material_code'] ?? ''], true);
-            $key = mb_strtolower(trim($data['name'])) . '|' . mb_strtolower(trim($data['color'] ?? '')) . '|' . mb_strtolower($data['size']);
-            if (isset($seen[$key])) $errors['Row ' . ($i + 2)] = 'Duplicate material in upload.';
             $codeKey = mb_strtolower($data['material_code']);
             if (isset($codes[$codeKey])) $errors['Row ' . ($i + 2)] = 'Duplicate material code in upload.';
-            $codes[$codeKey] = true; $seen[$key] = true; $clean[] = $data;
+            $codes[$codeKey] = true; $clean[] = $data;
         } catch (ApiError $e) {
             $errors['Row ' . ($i + 2)] = implode(' ', $e->fields ?: [$e->getMessage()]);
         }
@@ -211,6 +210,25 @@ function material_bulk_rows(array $in): array
         throw $e;
     }
     return ['message' => count($clean) . ' materials imported.', 'count' => count($clean)];
+}
+
+// Removes every material together with every record that uses one: BOQ lines, bookings, Material In,
+// issues, damage, samples, opening stock and the stock ledger. Admin only, with a typed confirmation.
+function material_clear(array $in): array
+{
+    require_admin();
+    if (trim((string) ($in['confirm'] ?? '')) !== 'DELETE ALL MATERIALS') throw new ApiError('Type DELETE ALL MATERIALS to confirm.', 422, ['confirm' => 'Type DELETE ALL MATERIALS to confirm.']);
+    $pdo = db();
+    $count = (int) db_value('SELECT COUNT(*) FROM materials');
+    $pdo->beginTransaction();
+    try {
+        foreach (['sample_issues', 'sample_moves', 'sample_legacy_review', 'bookings', 'boq_lines', 'stock_moves', 'stock_adjustments', 'opening_stock',
+                  'material_receipt_items', 'material_receipts', 'material_issue_items', 'material_issues', 'damage_items', 'damages',
+                  'material_variant_values', 'material_variants', 'material_spec_fields', 'materials'] as $table) $pdo->exec("DELETE FROM $table");
+        $pdo->prepare("UPDATE order_items SET boq_status = 'Pending', boq_draft_json = NULL, updated_at = :t WHERE boq_status <> 'Pending' OR boq_draft_json IS NOT NULL")->execute(['t' => now()]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    return ['message' => "$count materials and all their stock records deleted.", 'count' => $count];
 }
 
 function material_delete(int $id): array
