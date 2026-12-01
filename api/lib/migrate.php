@@ -220,3 +220,22 @@ function migrate_material_identity(): void
         db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
     } finally { db_value('SELECT RELEASE_LOCK(?)',[$lock]); }
 }
+
+// Size is part of what identifies a material: the same name and colour can exist in several sizes.
+function migrate_material_size(): void
+{
+    $version = '20261201_material_size';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'material_size_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!db_value('SELECT GET_LOCK(?,30)', [$lock])) throw new ApiError('Material update in progress.', 503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND COLUMN_NAME='size'"))
+            db()->exec("ALTER TABLE materials ADD COLUMN size VARCHAR(100) NOT NULL DEFAULT '' AFTER color");
+        if (!db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND INDEX_NAME='uq_material_size'"))
+            db()->exec('ALTER TABLE materials ADD UNIQUE KEY uq_material_size(name,color,size)');
+        if (db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND INDEX_NAME='uq_material_color'"))
+            db()->exec('ALTER TABLE materials DROP INDEX uq_material_color');
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
+}

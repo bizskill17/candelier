@@ -51,6 +51,7 @@ try {
     migrate_material_media();
     migrate_material_color();
     migrate_material_identity();
+    migrate_material_size();
     migrate_roles_assignment();
     migrate_user_views();
     migrate_whatsapp();

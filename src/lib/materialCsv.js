@@ -26,7 +26,16 @@ export function readCsvRows(text) {
 export function parseMaterialCsv(text) {
   const rows = readCsvRows(text);
   const header = rows.shift();
-  if (!header || header.map((x) => x.toLowerCase()).join('|') !== 'name|code|colour|category|photo|unit') throw new Error('Use the template columns: Name, Code, Colour, Category, Photo, Unit.');
+  const key = header ? header.map((x) => x.toLowerCase()).join('|') : '';
+  // The current template has Size and Opening Qty; the earlier 6-column template still works.
+  const full = key === 'name|code|colour|size|category|photo|unit|opening qty';
+  if (!full && key !== 'name|code|colour|category|photo|unit') throw new Error('Use the template columns: Name, Code, Colour, Size, Category, Photo, Unit, Opening Qty.');
   if (!rows.length || rows.length > 500) throw new Error('Upload between 1 and 500 material rows.');
-  return rows.map((r, i) => { if (r.length !== 6) throw new Error(`Row ${i + 2}: expected 6 columns.`); return { name: r[0], material_code: r[1], color: r[2], category: r[3], photo_path: r[4], unit: r[5] }; });
+  const count = full ? 8 : 6;
+  return rows.map((r, i) => {
+    if (r.length !== count) throw new Error(`Row ${i + 2}: expected ${count} columns.`);
+    return full
+      ? { name: r[0], material_code: r[1], color: r[2], size: r[3], category: r[4], photo_path: r[5], unit: r[6], opening_qty: r[7] }
+      : { name: r[0], material_code: r[1], color: r[2], category: r[3], photo_path: r[4], unit: r[5] };
+  });
 }
