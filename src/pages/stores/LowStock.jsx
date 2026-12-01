@@ -56,7 +56,7 @@ export default function LowStock() {
               {!loading && !loadError && rows.length === 0 && <tr><td colSpan={cols} className={`${tdCls} py-14 text-center text-gray-500`}>Nothing is below its reorder level. Set reorder levels in Inventory.</td></tr>}
               {pagination.rows.map((r) => (
                 <tr key={r.id}>
-                  <td className={tdCls}><b className="text-gray-900">{r.material_name}</b>{r.spec_text && <span className="text-gray-700"> · {r.spec_text}</span>}</td>
+                  <td className={tdCls}><b className="text-gray-900">{cat.labelOf(r.material_id, r)}</b>{r.spec_text && <span className="text-gray-700"> · {r.spec_text}</span>}</td>
                   <td className={tdCls}>{r.unit}</td>
                   <td className={`${tdCls} text-right tabular-nums`}>{fmtQty(r.in_stock)}</td>
                   <td className={`${tdCls} text-right tabular-nums`}>{fmtQty(r.booked)}</td>

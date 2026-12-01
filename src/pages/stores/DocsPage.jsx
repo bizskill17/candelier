@@ -8,7 +8,7 @@ import { Plus, Search, ChevronLeft, ChevronRight, ChevronDown, RefreshCw, Pencil
 import { api, docsApi, ordersApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
-import { materialLabel, useCatalog } from '../../lib/catalog';
+import { useCatalog } from '../../lib/catalog';
 import SearchSelect from '../../components/SearchSelect';
 import DateInput from '../../components/DateInput';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -31,6 +31,7 @@ export default function DocsPage({ type }) {
 const PER_PAGE = 20;
 
 function DocList({ type }) {
+  const cat = useCatalog();
   const cfg = docConfig[type];
   const navigate = useNavigate();
   const { canEdit, canCreateStock } = useAuth();
@@ -128,7 +129,7 @@ function DocList({ type }) {
                             {d.lines.map((l, i) => (
                               <tr key={l.id}>
                                 <td className="w-8 border border-blue-200 px-3 py-1.5 text-gray-500">{i + 1}</td>
-                                <td className="border border-blue-200 px-3 py-1.5"><b className="text-gray-900">{materialLabel(l.material_name, l.material_code, l.color)}</b>{l.spec_text && <span className="text-gray-700"> · {l.spec_text}</span>}</td>
+                                <td className="border border-blue-200 px-3 py-1.5"><b className="text-gray-900">{cat.labelOf(l.material_id, l)}</b>{l.spec_text && <span className="text-gray-700"> · {l.spec_text}</span>}</td>
                                 <td className="w-32 border border-blue-200 px-3 py-1.5 text-right tabular-nums">{fmtQty(l.quantity)} <span className="text-gray-500">{l.unit}</span></td>
                                 {type === 'damage' && <td className="w-28 border border-blue-200 px-3 py-1.5">{l.reason}</td>}
                                 <td className="border border-blue-200 px-3 py-1.5 text-gray-500">{l.remarks}</td>

@@ -7,8 +7,9 @@ import { materialsApi } from '../api/client';
 const CatalogContext = createContext(null);
 
 export const normValue = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
-export function materialLabel(name, code, color) {
-  return [name, color, code].filter(Boolean).join(' - ');
+// A material reads as Name - Colour - Size - Code everywhere; empty parts are left out.
+export function materialLabel(name, code, color, size) {
+  return [name, color, size, code].map((v) => String(v ?? '').trim()).filter(Boolean).join(' - ');
 }
 
 const normKey = (v) => normValue(v).toLowerCase();
@@ -23,6 +24,9 @@ export function CatalogProvider({ children }) {
     const materials = data?.materials || [];
     const variants = data?.variants || [];
     const material = (id) => materials.find((m) => String(m.id) === String(id));
+    // Label of a material by id, or of the material a variant belongs to; `row` supplies the parts if the catalogue has not loaded it.
+    const labelOf = (materialId, row = {}) => { const m = material(materialId); return materialLabel(m?.name || row.material_name || row.name, m?.material_code || row.material_code, m?.color || row.color, m?.size || row.size); };
+    const labelOfVariant = (variantId, row = {}) => labelOf(variants.find((v) => String(v.id) === String(variantId))?.material_id, row);
     const keyOf = (materialId, values) => (material(materialId)?.fields || []).map((f) => normKey(values?.[f.id])).join('|');
     const textOf = (materialId, values) => (material(materialId)?.fields || []).map((f) => normValue(values?.[f.id])).filter(Boolean).join(' · ');
     const hasValues = (values) => Object.values(values || {}).some((v) => normValue(v) !== '');
@@ -42,7 +46,7 @@ export function CatalogProvider({ children }) {
       });
       return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     };
-    return { loaded: !!data, categories, materials, variants, material, keyOf, textOf, hasValues, findVariant, variantsOf, suggestions, refresh };
+    return { loaded: !!data, categories, materials, variants, material, labelOf, labelOfVariant, keyOf, textOf, hasValues, findVariant, variantsOf, suggestions, refresh };
   }, [data, refresh]);
 
   return <CatalogContext.Provider value={api}>{children}</CatalogContext.Provider>;
