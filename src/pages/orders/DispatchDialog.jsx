@@ -12,11 +12,23 @@ import { today } from '../../lib/util';
 
 // Dispatch one order item (or edit / undo its dispatch).
 //   item: { id, line_no, item_title, dispatch }   label: shown in the title
-export default function DispatchDialog({ item, label, onClose, onDone }) {
+export default function DispatchDialog({ item, label, direct = false, onClose, onDone }) {
   const toast = useToast();
   const { user, isAdmin } = useAuth();
-  const d = item.dispatch;
+  const d = item?.dispatch;
+  const [requestKey] = useState(() => direct && !d ? crypto.randomUUID() : null);
+  const blankItem = () => ({ name: '', quantity: '1', remarks: '', values: {} });
+  const [fields, setFields] = useState(null);
+  const [lines, setLines] = useState(() => d?.items?.map(line => ({
+    ...line, values: Object.fromEntries(line.details.map(field => [field.field_id, field.value])),
+  })) || [blankItem()]);
+  const updateLine = (index, update) => setLines(current => current.map((line, i) => i === index ? { ...line, ...update } : line));
+  useEffect(() => {
+    if (!direct) return;
+    itemsApi.fields().then(result => setFields(result.data.filter(field => field.is_active))).catch(error => toast(error.message, 'error'));
+  }, [direct]);
   const [form, setForm] = useState({
+    direct_recipient: d?.direct_recipient || '', direct_address: d?.direct_address || '',
     dispatch_by: d?.dispatch_by || user?.name || '', dispatch_document: d?.dispatch_document || '', dispatch_document_name: d?.dispatch_document_name || '', dispatch_lr_copy: d?.dispatch_lr_copy || '', dispatch_lr_copy_name: d?.dispatch_lr_copy_name || '',
     dispatch_date: d?.dispatch_date || today(), transporter_id: d?.transporter_id || '', vehicle_no: d?.vehicle_no || '', docket_no: d?.docket_no || '', remarks: d?.remarks || '',
   });
@@ -59,7 +71,7 @@ export default function DispatchDialog({ item, label, onClose, onDone }) {
   const save = async () => {
     if (uploading || addingBusy || busy) return;
     setBusy(true);
-    try { const r = await ordersApi.dispatch(item.id, form); toast(r.message); onDone(r.data); }
+    try { const r = direct ? await ordersApi.saveDirectDispatch(d?.id, { ...form, items: lines, request_key: requestKey }) : await ordersApi.dispatch(item.id, form); toast(r.message); onDone(r.data); }
     catch (e) { setErrors(e.fields || {}); if (!e.fields || !Object.keys(e.fields).length) toast(e.message, 'error'); }
     finally { setBusy(false); }
   };
@@ -71,19 +83,39 @@ export default function DispatchDialog({ item, label, onClose, onDone }) {
   };
 
   return (
-    <Modal open wide title="Dispatch Form" onClose={onClose}
+    <Modal open wide title={direct ? "Direct Dispatch" : "Dispatch Form"} onClose={() => { if (!busy && !uploading && !addingBusy) onClose(); }}
       footer={<>
-        {d && isAdmin && <button onClick={undo} disabled={busy || uploading || addingBusy} className="mr-auto rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Undo dispatch</button>}
-        <button onClick={onClose} className="btn-dismiss px-3 py-2">Cancel</button>
-        <button onClick={save} disabled={busy || uploading || addingBusy} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Saving…' : d ? 'Save' : 'Dispatch'}</button>
+        {!direct && d && isAdmin && <button onClick={undo} disabled={busy || uploading || addingBusy} className="mr-auto rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Undo dispatch</button>}
+        <button onClick={onClose} disabled={busy || uploading || addingBusy} className="btn-dismiss px-3 py-2">Cancel</button>
+        <button onClick={save} disabled={busy || uploading || addingBusy || (direct && !fields)} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Saving…' : d ? 'Save' : 'Dispatch'}</button>
       </>}>
-      <div className="mb-4 space-y-1 rounded-lg bg-gray-50 p-3">
+      {direct ? <div className="mb-4 space-y-3">
+        <label className="block">Recipient <span className="text-red-600">*</span>
+          <input className={inputCls()} value={form.direct_recipient} maxLength={150} onChange={e => set('direct_recipient', e.target.value)} />
+        </label>
+        <label className="block">Delivery Address
+          <input className={inputCls()} value={form.direct_address} maxLength={255} onChange={e => set('direct_address', e.target.value)} />
+        </label>
+        {lines.map((line, index) => {
+          const specifications = new Map((fields || []).map(field => [String(field.id), field.name]));
+          for (const field of line.details || []) specifications.set(String(field.field_id), field.name);
+          return <fieldset key={index} disabled={busy} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
+            <legend className="px-1 font-medium">Item {index + 1}</legend>
+            <label>Item Name <input className={inputCls()} value={line.name} maxLength={150} onChange={e => updateLine(index, { name: e.target.value })} /></label>
+            <label>Quantity <input className={inputCls()} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, { quantity: e.target.value })} /></label>
+            {[...specifications].map(([id, name]) => <label key={id}>{name}<input className={inputCls()} maxLength={150} value={line.values[id] ?? ''} onChange={e => updateLine(index, { values: { ...line.values, [id]: e.target.value } })} /></label>)}
+            <label className="sm:col-span-2">Item Remarks<input className={inputCls()} maxLength={255} value={line.remarks} onChange={e => updateLine(index, { remarks: e.target.value })} /></label>
+            {lines.length > 1 && <button type="button" className="justify-self-start text-red-600" onClick={() => setLines(current => current.filter((_, i) => i !== index))}>Remove item</button>}
+          </fieldset>;
+        })}
+        <button type="button" disabled={busy || lines.length >= 100} className="text-brand-700" onClick={() => setLines(current => [...current, blankItem()])}>+ Add item</button>
+      </div> : <div className="mb-4 space-y-1 rounded-lg bg-gray-50 p-3">
         <p className="text-sm"><span className="font-semibold">Client Name:</span> {item.customer_name || '—'}</p>
         <p className="break-words text-xs text-gray-500">{d?.dispatch_no && `${d.dispatch_no} · `}{String(label || '').split(' · ').map((part, index) => {
           const colon = part.indexOf(':');
           return <span key={index}>{index > 0 && ' · '}{colon > 0 ? <><strong className="font-semibold text-gray-700">{part.slice(0, colon + 1)}</strong>{part.slice(colon + 1)}</> : part}</span>;
         })}</p>
-      </div>
+      </div>}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="dp-date" className="mb-1 block text-sm font-medium text-gray-700">Dispatch Date <span className="text-red-500">*</span></label>

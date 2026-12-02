@@ -83,7 +83,7 @@ export const menu = [
     heading: 'Dispatch',
     items: [
       { key: 'ready-to-dispatch', label: 'Ready to Dispatch', path: '/ready-to-dispatch', icon: Truck, description: 'Completed order items awaiting dispatch.' },
-      { key: 'dispatches', label: 'Orders Dispatched', path: '/dispatches', icon: Truck, description: 'Every dispatched order item.' },
+      { key: 'dispatches', label: 'Dispatch Master', path: '/dispatches', icon: Truck, description: 'Order and direct dispatches.' },
       { key: 'transporters', label: 'Transporters', path: '/transporters', icon: Send, description: 'Used when dispatching.' },
     ],
   },

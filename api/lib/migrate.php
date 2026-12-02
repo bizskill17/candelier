@@ -90,12 +90,18 @@ function migrate_production_status(): void
 
 function migrate_dispatch_fields(): void
 {
-    $version = '20261028_dispatch_lr_copy';
+    $version = '20261202_direct_dispatch';
     if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version = :v', ['v' => $version])) return;
     $lock = 'candelier_dispatch_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
     if (!(int) db_value('SELECT GET_LOCK(:k, 30)', ['k' => $lock])) throw new ApiError('Database update in progress. Please retry shortly.', 503);
     try {
-        foreach (['dispatch_by' => 100, 'dispatch_document' => 255, 'dispatch_document_name' => 150, 'dispatch_lr_copy' => 255, 'dispatch_lr_copy_name' => 150] as $column => $size) {
+        if (db_value("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dispatches' AND COLUMN_NAME = 'order_item_id'") === 'NO') {
+            db()->exec('ALTER TABLE dispatches MODIFY order_item_id INT UNSIGNED NULL');
+        }
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dispatches' AND COLUMN_NAME = 'item_snapshot'")) {
+            db()->exec('ALTER TABLE dispatches ADD item_snapshot LONGTEXT NULL');
+        }
+        foreach (['direct_request_key' => 36, 'direct_recipient' => 150, 'direct_address' => 255, 'dispatch_by' => 100, 'dispatch_document' => 255, 'dispatch_document_name' => 150, 'dispatch_lr_copy' => 255, 'dispatch_lr_copy_name' => 150] as $column => $size) {
             if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dispatches' AND COLUMN_NAME = :c", ['c' => $column])) db()->exec("ALTER TABLE dispatches ADD COLUMN $column VARCHAR($size) NULL");
         }
         db()->prepare('INSERT IGNORE INTO app_migrations (version, applied_at) VALUES (:v, :t)')->execute(['v' => $version, 't' => now()]);

@@ -29,6 +29,27 @@ const PATHS = '/ /enquiries /enquiry-sync-history /enquiry-settings /contacts /f
   // Nothing from WordPress or the theme on the app page.
   const html = await page.content();
   for (const bad of ['wpadminbar', 'wp-block-library', 'wp-content/themes', 'wp-emoji']) if (html.includes(bad)) problems.push('theme/WordPress markup found: ' + bad);
+  const directOk = await page.evaluate(async () => {
+    const request = async (route, method = 'GET', body) => {
+      const res = await fetch(window.CANDELIER.apiBase + '?r=' + route, {
+        method, headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!res.ok) throw new Error('Dispatch test failed: ' + await res.text());
+      return res.json();
+    };
+    const receipt = {
+      direct_recipient: 'Test recipient', dispatch_date: '2026-01-01',
+      request_key: crypto.randomUUID(), items: [{ name: 'Test chandelier', quantity: 2 }],
+    };
+    await request('dispatches', 'POST', receipt);
+    await request('dispatches', 'POST', receipt);
+    const { data } = await request('dispatches&type=direct');
+    await request('dispatches/' + data[0].id, 'DELETE');
+    return data.length === 1 && data[0].dispatch_type === 'Direct' &&
+      data[0].items[0].name === 'Test chandelier' && data[0].items[0].quantity === 2;
+  });
+  if (!directOk) problems.push('Direct dispatch could not be saved, listed and replayed.');
   // Every menu screen, opened as a direct address (as after a browser refresh).
   const timings = [];
   for (const p of PATHS) {

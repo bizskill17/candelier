@@ -412,11 +412,8 @@ function pending_boq(bool $drawing=false): array
     return ['data' => items_cast($rows)];
 }
 
-function dispatch_save(int $itemId, array $in): array
+function dispatch_header(array $in): array
 {
-    require_roles(['Admin','Store']);
-    $it = item_find($itemId);
-    if ($it['order_status'] === 'Cancelled') throw new ApiError("Order {$it['order_no']} is cancelled.", 409);
     $errors = [];
     $h = [];
     $h['dispatch_date'] = trim((string) ($in['dispatch_date'] ?? ''));
@@ -442,9 +439,41 @@ function dispatch_save(int $itemId, array $in): array
     if (mb_strlen($lrCopyName) > 150) $errors['dispatch_lr_copy'] = 'Keep the LR copy name under 150 characters.';
     $h['dispatch_lr_copy_name'] = $h['dispatch_lr_copy'] ? ($lrCopyName ?: 'LR Copy') : null;
     if ($errors) throw new ApiError('Please fix the highlighted fields.', 422, $errors);
+    return $h;
+}
+
+function dispatch_insert(PDO $pdo, array $header): string
+{
+    $header['dispatch_no'] = next_doc_no('dispatches', 'DSP', 'dispatch_no');
+    $header['created_at'] = now();
+    $cols = array_keys($header);
+    $pdo->prepare('INSERT INTO dispatches (' . implode(', ', $cols) . ') VALUES (:' . implode(', :', $cols) . ')')->execute($header);
+    return $header['dispatch_no'];
+}
+
+function dispatch_transaction(callable $callback)
+{
+    $lock = 'dispatch_no_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!(int) db_value('SELECT GET_LOCK(?, 30)', [$lock])) throw new ApiError('Dispatch is busy. Please retry.', 503);
     $pdo = db();
-    $pdo->beginTransaction();
     try {
+        $pdo->beginTransaction();
+        $result = $callback($pdo);
+        $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    } finally {
+        db_value('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+}
+
+function dispatch_save(int $itemId, array $in): array
+{
+    require_roles(['Admin','Store']);
+    $h = dispatch_header($in);
+    return dispatch_transaction(function (PDO $pdo) use ($itemId, $h) {
         db_one('SELECT id FROM order_items WHERE id = :i FOR UPDATE', ['i' => $itemId]);
         $it = item_find($itemId);
         if ($it['order_status'] === 'Cancelled') throw new ApiError('This order is cancelled.', 409);
@@ -456,20 +485,86 @@ function dispatch_save(int $itemId, array $in): array
             $pdo->prepare("UPDATE dispatches SET $set WHERE id = :id")->execute($h + ['id' => $it['dispatch_id']]);
             $msg = "Dispatch of {$it['label']} updated.";
         } else {
-            $h['dispatch_no'] = next_doc_no('dispatches', 'DSP', 'dispatch_no');
             $h['order_item_id'] = $itemId;
-            $h['created_at'] = now();
-            $cols = array_keys($h);
-            $pdo->prepare('INSERT INTO dispatches (' . implode(', ', $cols) . ') VALUES (:' . implode(', :', $cols) . ')')->execute($h);
-            $msg = "{$it['label']} dispatched ({$h['dispatch_no']}).";
+            $h['item_snapshot'] = json_encode([['name' => $it['item_title'], 'details' => $it['details'], 'quantity' => 1, 'remarks' => $it['remarks'] ?? '']], JSON_THROW_ON_ERROR);
+            $number = dispatch_insert($pdo, $h);
+            $msg = "{$it['label']} dispatched ($number).";
         }
         order_refresh_status($it['order_id']);
-        $pdo->commit();
-    } catch (Throwable $e) {
-        $pdo->rollBack();
-        throw $e;
+        return ['data' => order_find($it['order_id']), 'message' => $msg];
+    });
+}
+
+function dispatch_route(string $method, array $parts): void
+{
+    if (!$parts && $method === 'GET') { json_out(dispatch_list()); return; }
+    if (!$parts && $method === 'POST') { json_out(direct_dispatch_save(null, request_body()), 201); return; }
+    if (count($parts) === 1 && ctype_digit($parts[0])) {
+        require_admin();
+        $id = (int) $parts[0];
+        if ($method === 'PUT') { json_out(direct_dispatch_save($id, request_body())); return; }
+        if ($method === 'DELETE') {
+            $st = db()->prepare('DELETE FROM dispatches WHERE id = ? AND order_item_id IS NULL');
+            $st->execute([$id]);
+            if (!$st->rowCount()) throw new ApiError('Direct dispatch not found.', 404);
+            json_out(['message' => 'Direct dispatch deleted.']); return;
+        }
     }
-    return ['data' => order_find($it['order_id']), 'message' => $msg];
+    throw new ApiError('Not found.', 404);
+}
+
+function direct_dispatch_save(?int $id, array $in): array
+{
+    require_roles(['Admin','Store']);
+    if ($id !== null) require_admin();
+    $header = dispatch_header($in);
+    $recipient = trim((string) ($in['direct_recipient'] ?? ''));
+    $address = trim((string) ($in['direct_address'] ?? ''));
+    if ($recipient === '' || mb_strlen($recipient) > 150 || mb_strlen($address) > 255) throw new ApiError('Enter a recipient (up to 150 characters) and keep the address under 255 characters.', 422);
+    $lines = $in['items'] ?? null;
+    if (!is_array($lines) || !$lines || count($lines) > 100) throw new ApiError('Enter between 1 and 100 dispatch items.', 422);
+    $requestKey = (string) ($in['request_key'] ?? '');
+    if ($id === null && !preg_match('/^[a-f0-9-]{36}$/iD', $requestKey)) throw new ApiError('Missing dispatch request key.', 422);
+    return dispatch_transaction(function (PDO $pdo) use ($id, $header, $recipient, $address, $lines, $requestKey) {
+        if ($id === null) {
+            $existing = db_value('SELECT dispatch_no FROM dispatches WHERE direct_request_key = ?', [$requestKey]);
+            if ($existing !== false) return ['message' => "Direct dispatch $existing already saved."];
+            $header['direct_request_key'] = $requestKey;
+        }
+        $previous = $id === null ? null : db_one('SELECT dispatch_no, item_snapshot FROM dispatches WHERE id = ? AND order_item_id IS NULL FOR UPDATE', [$id]);
+        if ($id !== null && !$previous) throw new ApiError('Direct dispatch not found.', 404);
+        $oldItems = $previous ? json_decode($previous['item_snapshot'], true, 512, JSON_THROW_ON_ERROR) : [];
+        $fields = array_column(item_fields(true), 'name', 'id');
+        foreach ($oldItems as $oldItem) {
+            foreach ($oldItem['details'] as $detail) $fields[$detail['field_id']] = $detail['name'];
+        }
+        $items = [];
+        foreach ($lines as $index => $line) {
+            if (!is_array($line)) throw new ApiError('Invalid dispatch item.', 422);
+            $name = trim((string) ($line['name'] ?? ''));
+            $quantity = $line['quantity'] ?? null;
+            $remarks = trim((string) ($line['remarks'] ?? ''));
+            if ($name === '' || mb_strlen($name) > 150 || !qty_ok($quantity) || mb_strlen($remarks) > 255) {
+                throw new ApiError('Enter an item name and a positive quantity on row ' . ($index + 1) . '. Keep remarks under 255 characters.', 422);
+            }
+            $details = [];
+            foreach ($fields as $fieldId => $fieldName) {
+                $value = trim((string) ($line['values'][$fieldId] ?? ''));
+                if (mb_strlen($value) > 150) throw new ApiError("$fieldName can be up to 150 characters.", 422);
+                if ($value !== '') $details[] = ['field_id' => $fieldId, 'name' => $fieldName, 'value' => $value];
+            }
+            $items[] = ['name' => $name, 'quantity' => round((float) $quantity, 3), 'remarks' => $remarks, 'details' => $details];
+        }
+        $header += ['direct_recipient' => $recipient, 'direct_address' => $address, 'item_snapshot' => json_encode($items, JSON_THROW_ON_ERROR), 'updated_at' => now()];
+        if ($id === null) {
+            $number = dispatch_insert($pdo, $header);
+        } else {
+            $set = implode(', ', array_map(fn ($column) => "$column = :$column", array_keys($header)));
+            $pdo->prepare("UPDATE dispatches SET $set WHERE id = :id")->execute($header + ['id' => $id]);
+            $number = $previous['dispatch_no'];
+        }
+        return ['message' => "Direct dispatch $number saved."];
+    });
 }
 
 function dispatch_delete(int $itemId): array
@@ -486,23 +581,30 @@ function dispatch_list(): array
 {
     $where = [order_visibility_sql()];
     $params = [];
+    if (($_GET['type'] ?? '') === 'direct') $where[] = 'd.order_item_id IS NULL';
+    if (($_GET['type'] ?? '') === 'order') $where[] = 'd.order_item_id IS NOT NULL';
     $q = trim($_GET['q'] ?? '');
     if ($q !== '') {
-        $where[] = '(d.dispatch_no LIKE :q1 OR o.order_no LIKE :q2 OR c.name LIKE :q3 OR o.project_name LIKE :q4 OR d.docket_no LIKE :q5 OR d.vehicle_no LIKE :q6)';
-        for ($i = 1; $i <= 6; $i++) $params["q$i"] = "%$q%";
+        $where[] = '(d.dispatch_no LIKE :q1 OR o.order_no LIKE :q2 OR c.name LIKE :q3 OR o.project_name LIKE :q4 OR d.docket_no LIKE :q5 OR d.vehicle_no LIKE :q6 OR d.direct_recipient LIKE :q7 OR d.item_snapshot LIKE :q8)';
+        for ($i = 1; $i <= 8; $i++) $params["q$i"] = "%$q%";
     }
     if (valid_date($_GET['from'] ?? '')) { $where[] = 'd.dispatch_date >= :f'; $params['f'] = $_GET['from']; }
     if (valid_date($_GET['to'] ?? '')) { $where[] = 'd.dispatch_date <= :t'; $params['t'] = $_GET['to']; }
     $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
     $rows = db_all(
-        "SELECT d.*, i.order_id, i.line_no, i.area, i.remarks AS item_remarks, o.order_no, o.project_name, c.name AS customer_name, t.name AS transporter_name
-           FROM dispatches d JOIN order_items i ON i.id = d.order_item_id JOIN orders o ON o.id = i.order_id
-           JOIN customers c ON c.id = o.customer_id LEFT JOIN transporters t ON t.id = d.transporter_id
+        "SELECT d.*, i.order_id, i.line_no, i.area, i.remarks AS item_remarks, o.order_no, o.project_name, COALESCE(c.name, d.direct_recipient) AS customer_name, t.name AS transporter_name
+           FROM dispatches d LEFT JOIN order_items i ON i.id = d.order_item_id LEFT JOIN orders o ON o.id = i.order_id
+           LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN transporters t ON t.id = d.transporter_id
          $whereSql ORDER BY d.dispatch_date DESC, d.id DESC",
         $params
     );
     $rows = with_item_details($rows);
     foreach ($rows as &$r) { $r['id'] = (int) $r['id']; $r['order_id'] = (int) $r['order_id']; $r['order_item_id'] = (int) $r['order_item_id']; $r['line_no'] = (int) $r['line_no']; }
+    foreach ($rows as &$r) {
+        $r['dispatch_type'] = $r['order_item_id'] ? 'Order' : 'Direct';
+        $r['items'] = $r['item_snapshot'] ? json_decode($r['item_snapshot'], true, 512, JSON_THROW_ON_ERROR) : [];
+        unset($r['item_snapshot'], $r['direct_request_key']);
+    }
     unset($r);
     return ['data' => $rows, 'total' => count($rows)];
 }
