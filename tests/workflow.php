@@ -68,6 +68,10 @@ function test_drawing(int $id): void {db()->prepare('UPDATE order_items SET draw
 test_drawing($item);
 migrate_material_media();
 migrate_material_media();
+migrate_material_color();
+migrate_material_identity();
+migrate_material_size();
+migrate_material_code_identity();
 migrate_roles_assignment();
 migrate_roles_assignment();
 require __DIR__ . '/crm.php';
