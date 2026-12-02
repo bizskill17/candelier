@@ -46,7 +46,7 @@ export default function SampleOut() {
   async function submit(event) {
     event.preventDefault();
     setError('');
-    if (!date || !issuer || !recipient || !lines.length) { setError('Select the date, contact, user and at least one material.'); return; }
+    if (!date || !issuer || !recipient.trim() || !lines.length) { setError('Enter the date, recipient, user and at least one material.'); return; }
     const totals = new Map();
     for (const row of lines) {
       const material = variant(row.variant_id);
@@ -57,7 +57,7 @@ export default function SampleOut() {
       if (qty > v.available) { setInvalid(v.id); setError(label(v) + ' exceeds available stock (' + fmtQty(v.available) + ').'); return; }
     }
     const summary = Array.from(totals, ([v,q]) => fmtQty(q) + ' ' + v.unit + ' of ' + label(v)).join(', ');
-    const name = contacts.find(c => String(c.id) === String(recipient))?.name;
+    const name = recipient.trim();
     if (!window.confirm('Issue ' + summary + ' from regular inventory to ' + name + '?')) return;
     setBusy(true);
     try {
@@ -73,12 +73,11 @@ export default function SampleOut() {
   return <form onSubmit={submit}><fieldset disabled={busy} className="space-y-4">
     <div className="grid gap-4 rounded-xl border bg-white p-5 sm:grid-cols-2 lg:grid-cols-3">
       <label>Date *<DateInput value={date} max={today()} onChange={setDate} /></label>
-      <div>Issued To *<div className="flex gap-2"><SearchSelect aria-label="Issued To" className="min-w-0 flex-1" value={recipient} onChange={setRecipient} options={options(contacts)} placeholder="Select contact" />
-        {canCreateSales && <button type="button" aria-label="Add contact" onClick={() => setAddContact(true)}><Plus size={18}/></button>}</div></div>
+      <label>Issued To *<input aria-label="Issued To" type="text" required maxLength={255} value={recipient} onChange={e=>setRecipient(e.target.value)} className={inputCls()} placeholder="Enter recipient name" /></label>
       <div>Issued By *<SearchSelect aria-label="Issued By" value={issuer} options={options(users)} onChange={setIssuer}/></div>
     </div>
     <div className={tableWrap}><div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-sm"><thead className={theadCls}><tr>
-      {['#','Material Category','Material','Photo','Available to Issue','Quantity Out','Unit','Remarks','Action'].map(h => <th className={thCls} key={h}>{h}</th>)}
+      {['#','Material Category','Material','Photo','Available to Issue','Quantity Out','Unit','Action'].map(h => <th className={thCls} key={h}>{h}</th>)}
     </tr></thead><tbody>{lines.map((row,index) => {
       const v = variant(row.variant_id);
       const choices = inventory.filter(item => row.category && String(cat.material(item.material_id)?.category_id) === String(row.category));

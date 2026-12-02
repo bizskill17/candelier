@@ -2,7 +2,7 @@
 function migrate_sample_out(): void
 {
     $version = 'sample_material_out_v1';
-    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) { migrate_sample_out_text(); return; }
     db()->exec("CREATE TABLE IF NOT EXISTS sample_out_docs (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, request_key CHAR(36) NOT NULL UNIQUE,
         issued_to INT UNSIGNED NOT NULL, issued_by INT UNSIGNED NOT NULL, issue_date DATE NOT NULL,
@@ -15,6 +15,14 @@ function migrate_sample_out(): void
         FOREIGN KEY (doc_id) REFERENCES sample_out_docs(id), FOREIGN KEY (variant_id) REFERENCES material_variants(id)
     ) ENGINE=InnoDB");
     db()->prepare('INSERT IGNORE INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
+    migrate_sample_out_text();
+}
+
+function migrate_sample_out_text(): void
+{
+    if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sample_out_docs' AND COLUMN_NAME='issued_to_text'")) {
+        db()->exec('ALTER TABLE sample_out_docs ADD COLUMN issued_to_text VARCHAR(255) NULL, MODIFY issued_to INT UNSIGNED NULL');
+    }
 }
 
 function sample_out_save(array $in): array
@@ -36,12 +44,12 @@ function sample_out_save(array $in): array
     ksort($totals,SORT_NUMERIC);
     stock_transaction_begin();
     try {
-        $recipient = (int)($in['issued_to'] ?? 0);
+        $recipient = trim((string)($in['issued_to'] ?? ''));
+        if ($recipient === '' || mb_strlen($recipient) > 255) throw new ApiError('Enter Issued To (up to 255 characters).',422);
         $issuer = (int)($in['issued_by'] ?? 0);
-        if (!db_value('SELECT id FROM contacts WHERE id=? AND is_active=1',[$recipient]) ||
-            !db_value('SELECT id FROM users WHERE id=? AND is_active=1',[$issuer])) throw new ApiError('Choose an active contact and an active user.',422);
+        if (!db_value('SELECT id FROM users WHERE id=? AND is_active=1',[$issuer])) throw new ApiError('Choose an active user.',422);
         $params = [$key,$recipient,$issuer,$date,now()];
-        db()->prepare('INSERT INTO sample_out_docs(request_key,issued_to,issued_by,issue_date,created_at) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute($params);
+        db()->prepare('INSERT INTO sample_out_docs(request_key,issued_to_text,issued_by,issue_date,created_at) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute($params);
         $id = (int)db()->lastInsertId();
         $no = 'SMO-'.str_pad((string)$id,4,'0',STR_PAD_LEFT);
         if (!db_value('SELECT id FROM sample_out_lines WHERE doc_id=? LIMIT 1',[$id])) {
@@ -78,9 +86,9 @@ function sample_history(): array
         JOIN material_variants v ON v.id=s.variant_id JOIN materials m ON m.id=v.material_id
         JOIN users u ON u.id=s.issued_by LEFT JOIN users r ON r.id=s.issued_to_id
         UNION ALL SELECT l.id,CONCAT('SMO-',LPAD(h.id,GREATEST(4,CHAR_LENGTH(h.id)),'0')),h.issue_date,
-        l.variant_id,l.quantity,0,l.remarks,NULL,NULL,m.name,u.name,c.name,'Regular Inventory',h.created_at
+        l.variant_id,l.quantity,0,l.remarks,NULL,NULL,m.name,u.name,COALESCE(h.issued_to_text,c.name),'Regular Inventory',h.created_at
         FROM sample_out_docs h JOIN sample_out_lines l ON l.doc_id=h.id
-        JOIN contacts c ON c.id=h.issued_to JOIN users u ON u.id=h.issued_by
+        LEFT JOIN contacts c ON c.id=h.issued_to JOIN users u ON u.id=h.issued_by
         JOIN material_variants v ON v.id=l.variant_id JOIN materials m ON m.id=v.material_id
         ORDER BY created_at DESC,stock_source,id DESC");
 }
