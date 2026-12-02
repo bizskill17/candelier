@@ -28,6 +28,11 @@ function enquiry_sync(array $in): array {
  else{$pdo->prepare('INSERT INTO enquiries(source_data,source_hash,name,mobile,email,city,source_name,enquiry_at,updated_at,external_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')->execute([...$values,$external,now()]);$counts['added']++;}
  }catch(ApiError $e){$errors[]=['row'=>$rowNo,'message'=>$e->getMessage()];}}
  $pdo->prepare('INSERT INTO enquiry_sync_runs(request_key,received_at,added,updated,unchanged,errors_json,status) VALUES(?,?,?,?,?,?,?)')->execute([$key,now(),$counts['added'],$counts['updated'],$counts['unchanged'],json_encode($errors),$errors?'Partial':'Success']);
+ // Prune only run logs, while still holding the sync lock and transaction.
+ $oldestRetainedRun = db_value('SELECT id FROM enquiry_sync_runs ORDER BY id DESC LIMIT 1 OFFSET 9');
+ if ($oldestRetainedRun !== false) {
+  $pdo->prepare('DELETE FROM enquiry_sync_runs WHERE id < ?')->execute([$oldestRetainedRun]);
+ }
  $pdo->prepare('UPDATE enquiry_integration SET last_received_at=?,last_success_at=CASE WHEN ?=0 THEN ? ELSE last_success_at END,full_sync_requested=0 WHERE id=1')->execute([now(),count($errors),now()]);$pdo->commit();
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
  return $counts+['errors'=>$errors];
