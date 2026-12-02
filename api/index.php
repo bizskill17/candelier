@@ -133,6 +133,6 @@ try {
     json_out($out, $e->status);
 } catch (Throwable $e) {
     error_log('[candelier-api] ' . $e);
-    $msg = !empty($GLOBALS['CONFIG']['debug']) ? $e->getMessage() : 'Something went wrong on the server. Please try again, and contact the administrator if it keeps happening.';
+    $msg = !empty($GLOBALS['CONFIG']['debug']) ? $e->getMessage() : 'Unable to complete this request.';
     json_out(['error' => $msg], 500);
 }

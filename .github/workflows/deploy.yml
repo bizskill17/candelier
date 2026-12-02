@@ -57,6 +57,11 @@ jobs:
           TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test_job_work;charset=utf8mb4
         run: php tests/job-work-workflow.php
 
+      - name: Test Instagram received-month filter
+        env:
+          TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test_inbox;charset=utf8mb4
+        run: php tests/enquiry-month-workflow.php
+
       - name: Test existing migration and BOQ workflow
         env:
           TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test;charset=utf8mb4

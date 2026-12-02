@@ -45,8 +45,9 @@ export default function EnquiriesPage(){
  const {canCreateSales}=useAuth();
  const [result,setResult]=useState(null),[view,setView]=useState('pending'),[search,setSearch]=useState(''),[q,setQ]=useState(''),[source,setSource]=useState(''),[city,setCity]=useState(''),[assigned,setAssigned]=useState(''),[month,setMonth]=useState(''),[page,setPage]=useState(1),[error,setError]=useState(''),[selected,setSelected]=useState(null),[loadingDetail,setLoadingDetail]=useState(false),[qualify,setQualify]=useState(false),[filters,setFilters]=useState({cities:[],sources:[]});
  const look=useCrmLookups();const request=useRef(0);
+ const [loading,setLoading]=useState(true),[listFailed,setListFailed]=useState(false);
  useEffect(()=>{const t=setTimeout(()=>{setQ(search);setPage(1);},300);return()=>clearTimeout(t);},[search]);
- const load=useCallback(async()=>{const seq=++request.current;setError('');try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,month,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current)setError(e.message);}},[view,q,source,city,assigned,month,page]);
+ const load=useCallback(async()=>{const seq=++request.current;setError('');setLoading(true);setListFailed(false);try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,month,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current){setListFailed(true);setError(e.status>=500?'Unable to load enquiries.':e.message);}}finally{if(seq===request.current)setLoading(false);}},[view,q,source,city,assigned,month,page]);
  useEffect(()=>{load();return()=>{request.current++;};},[load]);
  useEffect(()=>{enquiriesApi.filters().then(r=>setFilters(r.data)).catch(()=>{});},[]);
  const open=async (id,update=false)=>{setLoadingDetail(true);setError('');try{const r=await enquiriesApi.get(id);setSelected(r.data);setQualify(update&&!r.data.contact_id&&!r.data.lead_id);}catch(e){setError(e.message);}finally{setLoadingDetail(false);}};
@@ -61,7 +62,7 @@ export default function EnquiriesPage(){
    ]}/>
  </div>
  {error&&<p role="alert" className="text-red-600">{error}</p>}{loadingDetail&&<p role="status">Opening enquiry…</p>}
- {result ? <>
+ {loading ? <p role="status">Loading enquiries…</p> : listFailed ? <button type="button" className="rounded-lg border bg-white px-3 py-2 text-sm text-brand-600" onClick={load}>Retry loading enquiries</button> : result ? <>
    <p className="text-xs text-gray-600">{result.total} enquiries</p>
    <div className={tableWrap}>
      <div className="overflow-x-auto">
@@ -113,7 +114,7 @@ export default function EnquiriesPage(){
      </div>
      <Pagination {...result} setPage={setPage}/>
    </div>
- </> : <p>Loading enquiries…</p>}
+ </> : null}
  {selected&&!qualify&&<Modal open wide="xl" title={`Enquiry · ${selected.name}`} onClose={()=>setSelected(null)} footer={<><button onClick={()=>setSelected(null)} className="btn-dismiss px-4 py-2">Close</button>{canCreateSales&&!selected.contact_id&&!selected.lead_id&&<button onClick={()=>setQualify(true)} className="rounded-lg bg-brand-600 px-4 py-2 text-white">Record Follow-up</button>}{selected.contact_id&&<Link to={selected.lead_id?`/leads/all`:`/contacts/${selected.contact_id}`} className="rounded-lg bg-brand-600 px-4 py-2 text-white">Open {selected.lead_id?'Leads':'Contact'}</Link>}</>}>
  <div className="mb-5 grid gap-3 sm:grid-cols-2">{[['Name',selected.name],['Mobile',selected.mobile],['Email',selected.email],['City',selected.city],['Source',selected.source_name],['Enquiry ID',selected.external_id],['Received',fmtAt(selected.enquiry_at)],['Status',selected.inbox_status],...details.map(([k,l])=>[l,selected.source_data?.[k]])].map(([label,value])=><div key={label}><p className="text-xs text-gray-500">{label}</p><p className="whitespace-pre-wrap font-medium">{value||'—'}</p></div>)}</div>
  {!selected.contact_id&&selected.matches?.length>0&&<p className="mb-3 rounded-lg bg-amber-50 p-3">Existing contact match: {selected.matches.map(m=>m.name).join(', ')}. Qualification will use an existing Contact.</p>}{selected.repeat_enquiries?.length>0&&<p className="mb-4 text-amber-800">{selected.repeat_enquiries.length} other enquiries have the same mobile or email.</p>}<h2 className="mb-2 font-semibold">Follow-up History</h2><HistoryTable rows={selected.history}/></Modal>}
