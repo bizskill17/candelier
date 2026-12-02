@@ -48,7 +48,7 @@ function enquiry_list(): array {
  foreach(['source_name','city','followup_by_id']as$k)if(($_GET[$k]??'')!==''){$w[]="e.$k=:$k";$p[$k]=$_GET[$k];}
  crm_where_search($w,$p,['e.name','e.mobile','e.email','e.city','e.external_id','e.source_data']);
  $counts=crm_view_counts('crm_enquiry_current e',$filters,$w,$p);$w[]=$filters[$view]??$filters['pending'];
- $result=crm_page('SELECT e.* FROM crm_enquiry_current e WHERE '.implode(' AND ',$w).' ORDER BY e.created_at DESC,e.id DESC',$p);
+ $result=crm_page('SELECT e.* FROM crm_enquiry_current e WHERE '.implode(' AND ',$w).' ORDER BY EXTRACT(YEAR_MONTH FROM COALESCE(e.enquiry_at,e.created_at)) DESC,e.created_at DESC,e.id DESC',$p);
  foreach($result['data'] as &$r){$r['source_data']=json_decode($r['source_data'],true);unset($r['source_hash']);}$result['view_counts']=$counts;return $result;
 }
 function enquiry_followup(int $id,array $in): array {
