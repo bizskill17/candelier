@@ -22,7 +22,7 @@ const sectionColors = {
   Administration: ['#f1f5f9', '#334155'],
 };
 
-export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onChangePassword }) {
+export default function Sidebar({ orgName, collapsed, mobileOpen, onCloseMobile, onChangePassword }) {
   const { pathname } = useLocation();
   const selectedGroup = menu.find(g => g.heading && g.items.some(i => i.path === pathname))?.heading
     || menu.find(g => g.heading && g.items.some(i => i.path !== '/' && (pathname === i.path || pathname.startsWith(i.path + '/'))))?.heading
@@ -66,7 +66,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onChange
           </div>
           {!narrow && (
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-white">Candelier</div>
+              <div className="truncate text-sm font-semibold text-white" title={orgName}>{orgName}</div>
               <div className="truncate text-xs text-sidebar-muted">Management System</div>
             </div>
           )}

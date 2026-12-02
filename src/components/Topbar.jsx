@@ -1,8 +1,9 @@
 import { useLocation } from 'react-router-dom';
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { imageUrl } from '../api/client';
 import { menu } from '../config/menu';
 
-export default function Topbar({ onOpenMobile, collapsed, onToggleCollapse }) {
+export default function Topbar({ branding, onOpenMobile, collapsed, onToggleCollapse }) {
   const { pathname } = useLocation();
   const all = menu.flatMap((g) => g.items.map((i) => ({ ...i, heading: g.heading })));
   const current =
@@ -30,6 +31,7 @@ export default function Topbar({ onOpenMobile, collapsed, onToggleCollapse }) {
         <h1 className="truncate text-base font-semibold text-gray-900">{current?.label || 'Dashboard'}</h1>
       </div>
 
+      {branding?.logo_path && <img src={imageUrl(branding.logo_path)} alt={branding.org_name || 'Organization logo'} className="h-10 max-w-[30%] shrink-0 object-contain object-right" />}
     </header>
   );
 }
