@@ -71,8 +71,7 @@ export default function SampleOut() {
     } finally { setBusy(false); }
   }
   return <form onSubmit={submit}><fieldset disabled={busy} className="space-y-4">
-    <div className="grid gap-4 rounded-xl border bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
-      <label>Sample Out No.<input readOnly placeholder="Assigned on save" className={inputCls()} /></label>
+    <div className="grid gap-4 rounded-xl border bg-white p-5 sm:grid-cols-2 lg:grid-cols-3">
       <label>Date *<DateInput value={date} max={today()} onChange={setDate} /></label>
       <div>Issued To *<div className="flex gap-2"><SearchSelect aria-label="Issued To" className="min-w-0 flex-1" value={recipient} onChange={setRecipient} options={options(contacts)} placeholder="Select contact" />
         {canCreateSales && <button type="button" aria-label="Add contact" onClick={() => setAddContact(true)}><Plus size={18}/></button>}</div></div>
