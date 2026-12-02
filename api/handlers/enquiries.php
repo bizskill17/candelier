@@ -116,7 +116,7 @@ function enquiries_route(string $method,array $parts): void {
  $script=file_get_contents(__DIR__.'/../integrations/CandelierSync.gs');$script=str_replace(['__SHEET_ID__','__TAB_NAME__','__TOKEN__','__ENDPOINT__'],[$s['spreadsheet_id'],str_replace(["\\","'"],["\\\\","\\'"],$s['tab_name']),$token,app_api_url().'?r=enquiry-sync'],$script);header('Cache-Control: no-store');json_out(['script'=>$script,'filename'=>'CandelierSync.gs']);return;
  }
  if($first==='request-sync'&&$method==='POST'){require_admin();db()->exec('UPDATE enquiry_integration SET full_sync_requested=1 WHERE id=1');json_out(['message'=>'Full sync requested. The next Google trigger will restart from row 2. For immediate sync, use Candelier → Sync Now in the sheet.']);return;}
- if($first==='sync-history'&&$method==='GET'){ $r=crm_page('SELECT * FROM enquiry_sync_runs ORDER BY id DESC');foreach($r['data']as &$row){$row['errors']=json_decode($row['errors_json'],true);unset($row['errors_json'],$row['request_key']);}json_out($r);return;}
+ if($first==='sync-history'&&$method==='GET'){ $r=['data'=>db_all('SELECT * FROM enquiry_sync_runs ORDER BY id DESC LIMIT 10')];foreach($r['data']as &$row){$row['errors']=json_decode($row['errors_json'],true);unset($row['errors_json'],$row['request_key']);}json_out($r);return;}
  if($first===''&&$method==='GET'){json_out(enquiry_list());return;}
  if(ctype_digit($first)&&($parts[1]??'')==='followups'&&$method==='POST'){json_out(enquiry_followup((int)$first,request_body()));return;}
  if(ctype_digit($first)&&count($parts)===1&&$method==='GET'){json_out(['data'=>enquiry_find((int)$first)]);return;}
