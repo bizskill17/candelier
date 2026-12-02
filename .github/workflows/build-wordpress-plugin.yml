@@ -23,7 +23,11 @@ jobs:
           cache: npm
 
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      - run: npm run build -- --base=./
+      - name: Verify plugin asset paths
+        run: |
+          grep -q 'src="./assets/' dist/index.html
+          grep -q 'href="./assets/' dist/index.html
 
       - name: Publish WordPress plugin branch
         run: |
