@@ -43,16 +43,24 @@ const enquiryHeader = 'border border-blue-400 px-2 py-2 text-left font-semibold'
 
 export default function EnquiriesPage(){
  const {canCreateSales}=useAuth();
- const [result,setResult]=useState(null),[view,setView]=useState('pending'),[search,setSearch]=useState(''),[q,setQ]=useState(''),[source,setSource]=useState(''),[city,setCity]=useState(''),[assigned,setAssigned]=useState(''),[page,setPage]=useState(1),[error,setError]=useState(''),[selected,setSelected]=useState(null),[loadingDetail,setLoadingDetail]=useState(false),[qualify,setQualify]=useState(false),[filters,setFilters]=useState({cities:[],sources:[]});
+ const [result,setResult]=useState(null),[view,setView]=useState('pending'),[search,setSearch]=useState(''),[q,setQ]=useState(''),[source,setSource]=useState(''),[city,setCity]=useState(''),[assigned,setAssigned]=useState(''),[month,setMonth]=useState(''),[page,setPage]=useState(1),[error,setError]=useState(''),[selected,setSelected]=useState(null),[loadingDetail,setLoadingDetail]=useState(false),[qualify,setQualify]=useState(false),[filters,setFilters]=useState({cities:[],sources:[]});
  const look=useCrmLookups();const request=useRef(0);
  useEffect(()=>{const t=setTimeout(()=>{setQ(search);setPage(1);},300);return()=>clearTimeout(t);},[search]);
- const load=useCallback(async()=>{const seq=++request.current;setError('');try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current)setError(e.message);}},[view,q,source,city,assigned,page]);
+ const load=useCallback(async()=>{const seq=++request.current;setError('');try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,month,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current)setError(e.message);}},[view,q,source,city,assigned,month,page]);
  useEffect(()=>{load();return()=>{request.current++;};},[load]);
  useEffect(()=>{enquiriesApi.filters().then(r=>setFilters(r.data)).catch(()=>{});},[]);
  const open=async (id,update=false)=>{setLoadingDetail(true);setError('');try{const r=await enquiriesApi.get(id);setSelected(r.data);setQualify(update&&!r.data.contact_id&&!r.data.lead_id);}catch(e){setError(e.message);}finally{setLoadingDetail(false);}};
  const filter=setter=>value=>{setter(value);setPage(1);};
  return <div className="w-full min-w-0 space-y-2.5"><nav aria-label="Enquiry views" className="flex flex-wrap gap-1.5">{views.map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>{setView(key);setPage(1);}} className={`inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs font-semibold shadow-sm transition ${viewColors[key]} ${view===key?'ring-2 ring-brand-600 ring-offset-1':'hover:brightness-95'}`}>{label} <span className="ml-1 inline-flex min-w-6 justify-center rounded-full bg-white/80 px-1.5 text-xs tabular-nums">{result?.view_counts?.[key]??'…'}</span></button>)}</nav>
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><input aria-label="Search enquiries" placeholder="Search name, mobile, campaign…" value={search} onChange={e=>setSearch(e.target.value)} className={inputCls()}/><Choice label="Enquiry source filter" value={source} onChange={filter(setSource)} values={[{value:'',label:'All sources'},...filters.sources.map(x=>({value:x,label:x}))]}/><Choice label="Enquiry city filter" value={city} onChange={filter(setCity)} values={[{value:'',label:'All cities'},...filters.cities.map(x=>({value:x,label:x}))]}/><Choice label="Follow-up By filter" value={assigned} onChange={filter(setAssigned)} values={[{value:'',label:'All team members'},...look.users.filter(u=>['Admin','Sales'].includes(u.role)).map(u=>({value:u.id,label:u.name}))]}/></div>
+ <div className="w-full sm:max-w-64">
+   <Choice label="Received month filter" value={month} onChange={filter(setMonth)} values={[
+     {value:'',label:'All months'},
+     ...(month && !result?.month_counts?.[month] ? [{value:month,label:`${monthLabel(month)} (0)`}] : []),
+     ...Object.entries(result?.month_counts || {}).filter(([key])=>/^\d{4}-\d{2}$/.test(key))
+       .sort(([a],[b])=>b.localeCompare(a)).map(([key,count])=>({value:key,label:`${monthLabel(key)} (${count})`})),
+   ]}/>
+ </div>
  {error&&<p role="alert" className="text-red-600">{error}</p>}{loadingDetail&&<p role="status">Opening enquiry…</p>}
  {result ? <>
    <p className="text-xs text-gray-600">{result.total} enquiries</p>
