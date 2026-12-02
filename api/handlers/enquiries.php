@@ -61,8 +61,12 @@ function enquiry_list(): array {
  }
  $month = $_GET['month'] ?? '';
  if (is_string($month) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $month)) {
-  $w[] = "$monthExpr = :received_month";
-  $p['received_month'] = $month;
+  // Compare datetimes directly: formatted strings can inherit incompatible collations
+  // from a stored view on hosted MySQL. Include the whole month, up to the next midnight.
+  $start = new DateTimeImmutable($month . '-01');
+  $w[] = 'COALESCE(e.enquiry_at,e.created_at) >= :received_start AND COALESCE(e.enquiry_at,e.created_at) < :received_end';
+  $p['received_start'] = $start->format('Y-m-d 00:00:00');
+  $p['received_end'] = $start->modify('+1 month')->format('Y-m-d 00:00:00');
  }
  $counts = crm_view_counts('crm_enquiry_current e', $filters, $w, $p);
  $w[] = $viewFilter;
@@ -118,7 +122,7 @@ function enquiries_route(string $method,array $parts): void {
  }
  if($first==='connection-script'&&$method==='POST'){
  require_admin();$token=bin2hex(random_bytes(32));db()->prepare('UPDATE enquiry_integration SET token_hash=?,is_enabled=1 WHERE id=1')->execute([hash('sha256',$token)]);$s=db_one('SELECT * FROM enquiry_integration WHERE id=1');
- $script=file_get_contents(__DIR__.'/../integrations/CandelierSync.gs');$script=str_replace(['__SHEET_ID__','__TAB_NAME__','__TOKEN__','__ENDPOINT__'],[$s['spreadsheet_id'],str_replace(["\\","'"],["\\\\","\\'"],$s['tab_name']),$token,app_api_url().'?r=enquiry-sync'],$script);header('Cache-Control: no-store');json_out(['script'=>$script,'filename'=>'CandelierSync.gs']);return;
+ $script=file_get_contents(__DIR__.'/../integrations/CandelierSync.gs');$script=str_replace(['__SHEET_ID__','__TAB_NAME__','__TOKEN__','__ENDPOINT__'],[$s['spreadsheet_id'],str_replace(["\\","'"],["\\\\","\\'"],$s['tab_name']),$token,($GLOBALS['CONFIG']['api_url']??'https://candelier.bizskilledu.com/api/index.php').'?r=enquiry-sync'],$script);header('Cache-Control: no-store');json_out(['script'=>$script,'filename'=>'CandelierSync.gs']);return;
  }
  if($first==='request-sync'&&$method==='POST'){require_admin();db()->exec('UPDATE enquiry_integration SET full_sync_requested=1 WHERE id=1');json_out(['message'=>'Full sync requested. The next Google trigger will restart from row 2. For immediate sync, use Candelier → Sync Now in the sheet.']);return;}
  if($first==='sync-history'&&$method==='GET'){ $r=['data'=>db_all('SELECT * FROM enquiry_sync_runs ORDER BY id DESC LIMIT 10')];foreach($r['data']as &$row){$row['errors']=json_decode($row['errors_json'],true);unset($row['errors_json'],$row['request_key']);}json_out($r);return;}
