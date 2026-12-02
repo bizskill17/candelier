@@ -86,6 +86,8 @@ function entities(): array
             ],
             'search' => ['code', 'name', 'username', 'role'],
             'referenced_by' => [
+                ['table' => 'job_work_docs', 'column' => 'issued_by', 'label' => 'job work issue'],
+                ['table' => 'job_work_returns', 'column' => 'returned_by', 'label' => 'job work return'],
                 ['table' => 'orders', 'column' => 'order_by_id', 'label' => 'order'], ['table'=>'orders','column'=>'assigned_salesperson_id','label'=>'assigned order'],
                 ['table' => 'bookings', 'column' => 'booked_by', 'label' => 'booking'],
                 ['table' => 'followups', 'column' => 'recorded_by', 'label' => 'follow-up'], ['table'=>'contacts','column'=>'created_by','label'=>'contact'], ['table'=>'leads','column'=>'created_by','label'=>'lead'],

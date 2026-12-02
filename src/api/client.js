@@ -58,6 +58,15 @@ async function request(method, route, { params, body } = {}) {
   return data;
 }
 
+export const jobWorkApi = {
+  list: params => request('GET', 'job-work', { params }),
+  get: id => request('GET', `job-work/${id}`),
+  create: body => request('POST', 'job-work', { body }),
+  update: (id, body) => request('PUT', `job-work/${id}`, { body }),
+  remove: id => request('DELETE', `job-work/${id}`),
+  receive: (id, body) => request('POST', `job-work/${id}/returns`, { body }),
+};
+
 export const api = {
   list: (entity, params) => request('GET', `masters/${entity}`, { params }),
   get: (entity, id) => request('GET', `masters/${entity}/${id}`),

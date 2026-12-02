@@ -220,7 +220,7 @@ function material_delete(int $id): array
             if ((int) ($line['material_id'] ?? 0) === $id) throw new ApiError('This material is used in a Draft BOQ. Deactivate it instead.', 409);
         }
     }
-    foreach (['sample_moves','sample_issues','sample_legacy_review','boq_lines', 'bookings', 'stock_moves', 'opening_stock', 'material_receipt_items', 'material_issue_items', 'damage_items', 'stock_adjustments'] as $table) {
+    foreach (['job_work_lines','sample_moves','sample_issues','sample_legacy_review','boq_lines', 'bookings', 'stock_moves', 'opening_stock', 'material_receipt_items', 'material_issue_items', 'damage_items', 'stock_adjustments'] as $table) {
         if (db_value("SELECT COUNT(*) FROM $table WHERE variant_id IN (SELECT id FROM material_variants WHERE material_id = :m)", ['m' => $id])) throw new ApiError('This material is in use. Deactivate it instead.', 409);
     }
     $pdo = db(); $pdo->beginTransaction();

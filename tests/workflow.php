@@ -8,6 +8,7 @@ date_default_timezone_set('Asia/Kolkata');
 $root = dirname(__DIR__);
 foreach (['lib/http', 'lib/db', 'lib/stock', 'lib/migrate', 'lib/migrate_crm', 'lib/migrate_enquiries','lib/migrate_operations', 'lib/permissions', 'entities', 'handlers/auth', 'handlers/crm', 'handlers/enquiries','handlers/samples', 'handlers/masters', 'handlers/materials', 'handlers/items', 'handlers/orders', 'handlers/production', 'handlers/boq', 'handlers/stores', 'handlers/inventory'] as $file) require "$root/api/$file.php";
 session_begin();
+require "$root/api/handlers/job_work.php";
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); echo "PASS: $message\n"; }
 function reject(callable $action, string $message): void {
     try { $action(); } catch (ApiError $e) { check(!db()->inTransaction(), "$message (transaction closed)"); return; }
@@ -64,6 +65,8 @@ migrate_enquiries();
 migrate_enquiries();
 migrate_operations();
 migrate_operations();
+migrate_job_work();
+migrate_job_work();
 function test_drawing(int $id): void {db()->prepare('UPDATE order_items SET drawing_file=? WHERE id=?')->execute(['uploads/drawings/2026/10/fixture.pdf',$id]);}
 test_drawing($item);
 migrate_material_media();
@@ -200,3 +203,4 @@ require __DIR__ . '/whatsapp-reports.php';
 require __DIR__ . '/enquiries.php';
 
 require __DIR__ . '/operations.php';
+require __DIR__ . '/job-work.php';

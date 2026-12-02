@@ -106,6 +106,14 @@ export const menu = [
     ],
   },
   {
+    heading: 'Job Worked',
+    items: [
+      {key:'job-work-add',label:'Add Form',path:'/job-work/new',icon:FilePlus2,roles:['Admin','Store']},
+      {key:'job-work-pending',label:'Pending Return',path:'/job-work/pending',icon:PackageOpen,roles:['Admin','Store']},
+      {key:'job-work-master',label:'Master',path:'/job-work/all',icon:ClipboardList,roles:['Admin','Store']},
+    ],
+  },
+  {
     heading: 'Administration',
     items: [
       { key: 'settings', label: 'Settings', path: '/settings', icon: Settings, adminOnly: true },

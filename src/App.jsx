@@ -15,6 +15,7 @@ import BoqPage from './pages/boq/BoqPage';
 import BoqMaster from './pages/boq/BoqMaster';
 import DispatchList from './pages/orders/DispatchList';
 import SampleOut from './pages/stores/SampleOut';
+import JobWorkPage from './pages/stores/JobWorkPage';
 import SamplesPage from './pages/stores/SamplesPage';
 import PendingBoq from './pages/orders/PendingBoq';
 import ProductionPage from './pages/orders/ProductionPage';
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="ready-to-dispatch" element={<ProductionPage key="complete" status="Complete" />} />
           <Route path="dispatches" element={<DispatchList />} />
           <Route path="sample-material-out" element={<SampleOut />} />
+          <Route path="job-work/*" element={<JobWorkPage />} />
           <Route path="sample-inventory" element={<SamplesPage key="inventory"/>}/>
           <Route path="sample-issues" element={<SamplesPage key="history" history/>}/>
           <Route path="sample-order-issues" element={<SamplesPage key="order-history" history orderHistory/>}/>

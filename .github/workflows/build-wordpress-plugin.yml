@@ -34,7 +34,7 @@ jobs:
           # Keep main's copies before switching branch (the plugin branch has its own api/ files).
           src="$RUNNER_TEMP/main-files"
           mkdir -p "$src"
-          cp --parents api/index.php api/lib/migrate.php api/lib/stock.php api/lib/document_settings.php api/lib/migrate_operations.php api/handlers/materials.php api/handlers/samples.php api/handlers/sample_out.php api/handlers/orders.php api/handlers/inventory.php api/lib/permissions.php database/schema.sql "$src/"
+          cp --parents api/index.php api/entities.php api/handlers/job_work.php api/lib/migrate.php api/lib/stock.php api/lib/document_settings.php api/lib/migrate_operations.php api/handlers/materials.php api/handlers/samples.php api/handlers/sample_out.php api/handlers/orders.php api/handlers/inventory.php api/lib/permissions.php database/schema.sql "$src/"
           git fetch origin wordpress-plugin-dist
           git checkout -B wordpress-plugin-dist origin/wordpress-plugin-dist
           rm -rf app/assets
@@ -44,7 +44,7 @@ jobs:
           cp -a "$src/." .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app api/index.php api/lib/migrate.php api/lib/stock.php api/lib/document_settings.php api/lib/migrate_operations.php api/handlers/materials.php api/handlers/samples.php api/handlers/sample_out.php api/handlers/orders.php api/handlers/inventory.php api/lib/permissions.php database/schema.sql
+          git add app api/index.php api/entities.php api/handlers/job_work.php api/lib/migrate.php api/lib/stock.php api/lib/document_settings.php api/lib/migrate_operations.php api/handlers/materials.php api/handlers/samples.php api/handlers/sample_out.php api/handlers/orders.php api/handlers/inventory.php api/lib/permissions.php database/schema.sql
           if git diff --cached --quiet; then
             echo "Plugin branch is already current."
           else

@@ -116,7 +116,7 @@ export default function InventoryPage() {
   );
 }
 
-const REF_LABEL = { opening: 'Opening', receipt: 'Material In', issue: 'Issue', damage: 'Damage', adjustment: 'Adjustment' };
+const REF_LABEL = { opening: 'Opening', receipt: 'Material In', issue: 'Issue', damage: 'Damage', adjustment: 'Adjustment', job_work_out: 'Job Worked Out', job_work_return: 'Job Worked Return' };
 const REF_PATH = { receipt: '/material-in/', issue: '/material-issue/', damage: '/damage/' };
 
 function VariantDetail({ variant, canEdit, onClose, onChanged }) {
