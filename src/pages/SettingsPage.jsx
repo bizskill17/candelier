@@ -7,6 +7,7 @@ const series = [
   ['dispatch_next', 'Next Dispatch No.', 'DSP'],
   ['receipt_next', 'Next Receipt No.', 'MIN'],
   ['issue_next', 'Next Issue No.', 'ISS'],
+  ['job_work_next', 'Next Job Work No.', 'JW'],
 ];
 
 export default function SettingsPage() {

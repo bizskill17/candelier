@@ -2,6 +2,12 @@
 // All issue, return and correction movements use the regular inventory ledger.
 function migrate_job_work(): void
 {
+    migrate_job_work_tables();
+    migrate_job_work_numbering();
+}
+
+function migrate_job_work_tables(): void
+{
     $version = '20261202_job_work';
     if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
     $lock = 'job_work_' . substr(hash('sha256', (string)db_value('SELECT DATABASE()')), 0, 20);
@@ -35,7 +41,35 @@ function migrate_job_work(): void
     } finally { db_value('SELECT RELEASE_LOCK(?)',[$lock]); }
 }
 
-function job_work_no(int $id): string { return 'JW-' . str_pad((string)$id,4,'0',STR_PAD_LEFT); }
+function migrate_job_work_numbering(): void
+{
+    $version = '20261202_job_work_numbering';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'job_work_no_' . substr(hash('sha256', (string)db_value('SELECT DATABASE()')),0,20);
+    if (!db_value('SELECT GET_LOCK(?,30)',[$lock])) throw new ApiError('Database update in progress.',503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version])) return;
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='job_work_docs' AND COLUMN_NAME='job_work_no'"))
+            db()->exec('ALTER TABLE job_work_docs ADD job_work_no VARCHAR(40) NULL');
+        // Preserve every number already shown to users before numbering was configurable.
+        db()->exec("UPDATE job_work_docs SET job_work_no=CONCAT('JW-',LPAD(id,GREATEST(4,CHAR_LENGTH(id)),'0')) WHERE job_work_no IS NULL OR job_work_no=''");
+        if (!db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='job_work_docs' AND INDEX_NAME='uq_job_work_no'"))
+            db()->exec('ALTER TABLE job_work_docs ADD UNIQUE KEY uq_job_work_no(job_work_no)');
+        db()->exec('ALTER TABLE job_work_docs MODIFY job_work_no VARCHAR(40) NOT NULL');
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='document_settings' AND COLUMN_NAME='job_work_next'"))
+            db()->exec('ALTER TABLE document_settings ADD job_work_next BIGINT UNSIGNED NULL');
+        $next = 1 + (int)db_value("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(job_work_no,'-',-1) AS UNSIGNED)),0) FROM job_work_docs WHERE job_work_no REGEXP '^JW-[0-9]+$'");
+        db()->prepare('UPDATE document_settings SET job_work_next=? WHERE id=1 AND job_work_next IS NULL')->execute([$next]);
+        db()->exec('ALTER TABLE document_settings MODIFY job_work_next BIGINT UNSIGNED NOT NULL');
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)',[$lock]); }
+}
+
+function job_work_no(int $id): string {
+    $no = db_value('SELECT job_work_no FROM job_work_docs WHERE id=?',[$id]);
+    if (!$no) throw new ApiError('Job work record not found.',404);
+    return $no;
+}
 function job_work_key(array $in): string {
     $key = $in['request_key'] ?? '';
     if (!is_string($key) || !preg_match('/^[a-f0-9-]{36}$/iD',$key)) throw new ApiError('Missing request key. Reload the form.',422);
@@ -77,7 +111,6 @@ function job_work_detail(int $id): array {
     $doc = db_one('SELECT h.*,u.name issued_by_name FROM job_work_docs h JOIN users u ON u.id=h.issued_by WHERE h.id=?',[$id]);
     if (!$doc) throw new ApiError('Job work record not found.',404);
     unset($doc['payload_hash'],$doc['request_key']);
-    $doc['job_work_no'] = job_work_no($id);
     $doc['lines'] = array_map('job_work_cast_line',job_work_lines($id));
     $doc['returns'] = db_all('SELECT h.id,h.return_date,u.name returned_by_name,l.line_id,l.quantity,m.name material_name,m.material_code,m.color,m.size,m.unit FROM job_work_returns h JOIN users u ON u.id=h.returned_by JOIN job_work_return_lines l ON l.return_id=h.id JOIN job_work_lines x ON x.id=l.line_id JOIN material_variants v ON v.id=x.variant_id JOIN materials m ON m.id=v.material_id WHERE h.doc_id=? ORDER BY h.return_date DESC,h.id DESC,l.id',[$id]);
     return $doc;
@@ -85,13 +118,13 @@ function job_work_detail(int $id): array {
 function job_work_list(): array {
     $where=[]; $params=[];
     if (($_GET['view'] ?? '')==='pending') $where[]='l.quantity>COALESCE(r.returned_qty,0)';
-    crm_where_search($where,$params,['h.issued_to',"CONCAT('JW-',LPAD(h.id,GREATEST(4,CHAR_LENGTH(h.id)),'0'))",'m.name','m.color','m.material_code','c.name','u.name']);
+    crm_where_search($where,$params,['h.issued_to','h.job_work_no','m.name','m.color','m.material_code','c.name','u.name']);
     foreach (['from'=>'>=','to'=>'<='] as $key=>$op) if (!empty($_GET[$key])) { $where[]="h.issue_date $op :$key"; $params[$key]=job_work_date($_GET[$key]); }
-    $r=crm_page("SELECT l.id,l.doc_id,l.variant_id,h.issue_date,h.issued_to,u.name issued_by_name,m.name material_name,m.material_code,m.color,m.size,m.unit,m.photo_path,c.name category_name,l.quantity,COALESCE(r.returned_qty,0) returned_qty
+    $r=crm_page("SELECT l.id,l.doc_id,l.variant_id,h.job_work_no,h.issue_date,h.issued_to,u.name issued_by_name,m.name material_name,m.material_code,m.color,m.size,m.unit,m.photo_path,c.name category_name,l.quantity,COALESCE(r.returned_qty,0) returned_qty
         FROM job_work_lines l JOIN job_work_docs h ON h.id=l.doc_id JOIN users u ON u.id=h.issued_by
         JOIN material_variants v ON v.id=l.variant_id JOIN materials m ON m.id=v.material_id JOIN material_categories c ON c.id=m.category_id
         LEFT JOIN (SELECT line_id,SUM(quantity) returned_qty FROM job_work_return_lines GROUP BY line_id) r ON r.line_id=l.id" . ($where?' WHERE '.implode(' AND ',$where):'') . ' ORDER BY h.issue_date DESC,h.id DESC,l.id',$params);
-    $r['data']=array_map(function($l){$l=job_work_cast_line($l);$l['job_work_no']=job_work_no((int)$l['doc_id']);return $l;},$r['data']);
+    $r['data']=array_map('job_work_cast_line',$r['data']);
     return $r;
 }
 function job_work_create(array $in): array {
@@ -103,11 +136,16 @@ function job_work_create(array $in): array {
     ksort($totals,SORT_NUMERIC);$hash=hash('sha256',json_encode([$date,$to,$by,$totals]));
     stock_transaction_begin();
     try {
-        // The unique request key serializes duplicate submissions before any ledger write.
-        db()->prepare('INSERT INTO job_work_docs(request_key,payload_hash,issue_date,issued_to,issued_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute([$key,$hash,$date,$to,$by,now(),now()]);
-        $id=(int)db()->lastInsertId();$doc=db_one('SELECT * FROM job_work_docs WHERE id=? FOR UPDATE',[$id]);
-        if($doc['payload_hash']!==$hash)throw new ApiError('This request key was already used for a different entry.',409);
-        if(!db_value('SELECT id FROM job_work_lines WHERE doc_id=? LIMIT 1',[$id])) {
+        // Lock the series before allocating a number; retries reuse the saved document.
+        db_one('SELECT job_work_next FROM document_settings WHERE id=1 FOR UPDATE');
+        $doc=db_one('SELECT id,payload_hash FROM job_work_docs WHERE request_key=? FOR UPDATE',[$key]);
+        if($doc){
+            if($doc['payload_hash']!==$hash)throw new ApiError('This request key was already used for a different entry.',409);
+            $id=(int)$doc['id'];
+        } else {
+            $number=next_doc_no('job_work_docs','JW','job_work_no');
+            db()->prepare('INSERT INTO job_work_docs(job_work_no,request_key,payload_hash,issue_date,issued_to,issued_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)')->execute([$number,$key,$hash,$date,$to,$by,now(),now()]);
+            $id=(int)db()->lastInsertId();
             job_work_lock_variants(array_keys($totals));$stock=stock_balances(array_keys($totals));$booked=booking_figures(array_keys($totals))['all'];$moves=[];
             foreach($totals as $vid=>$qty){if(!db_value('SELECT m.id FROM materials m JOIN material_variants v ON v.material_id=m.id WHERE v.id=? AND m.is_active=1',[$vid]))throw new ApiError('Choose active materials.',422);if($qty>round(($stock[$vid]??0)-($booked[$vid]??0),3))throw new ApiError('Quantity Out exceeds available stock. Stock reserved for orders cannot be issued.',409);db()->prepare('INSERT INTO job_work_lines(doc_id,variant_id,quantity) VALUES(?,?,?)')->execute([$id,$vid,$qty]);$moves[]=[$vid,-$qty];}
             stock_post('job_work_out',$id,job_work_no($id),$date,$moves);

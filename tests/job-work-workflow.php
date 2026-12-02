@@ -23,4 +23,5 @@ $pdo->exec("INSERT INTO material_categories(code,name) VALUES('JW-CATEGORY','Job
 $pdo->prepare('INSERT INTO contacts(contact_no,name,created_by,created_at,updated_at) VALUES(?,?,?,?,?)')->execute(['JW-CONTACT','Job Work Customer',$crmActor,now(),now()]);$customer=(int)$pdo->lastInsertId();
 function test_drawing(int $id): void {db()->prepare('UPDATE order_items SET drawing_file=? WHERE id=?')->execute(['uploads/drawings/2026/12/fixture.pdf',$id]);}
 require __DIR__.'/job-work.php';
+require __DIR__.'/job-work-numbering.php';
 echo "Job Worked integration checks passed.\n";

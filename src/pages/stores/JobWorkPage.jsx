@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, Pencil, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { CircleCheck, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { inventoryApi, jobWorkApi, ordersApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { materialLabel, useCatalog } from '../../lib/catalog';
@@ -154,7 +154,7 @@ function JobWorkList({ pending }) {
       <td className={tdCls}><span className={r.status === 'Returned' ? 'text-green-700' : r.status === 'Partially Returned' ? 'text-amber-700' : ''}>{r.status}</span></td>
       <td className={tdCls}><div className="flex gap-3">
         <button disabled={busy} type="button" title="View details and return history" aria-label={`View ${r.job_work_no}`} onClick={() => open(r.doc_id, 'view')}><Eye size={17} /></button>
-        {r.pending_qty > 0 && <button disabled={busy} type="button" title="Receive return" aria-label={`Receive return for ${r.job_work_no}`} className="text-brand-600" onClick={() => open(r.doc_id, 'return')}><RotateCcw size={17} /></button>}
+        {r.pending_qty > 0 && <button disabled={busy} type="button" title="Update received return" aria-label={`Receive return for ${r.job_work_no}`} className="text-brand-600" onClick={() => open(r.doc_id, 'return')}><CircleCheck size={17} /></button>}
         {isAdmin && <><button disabled={busy} type="button" title="Edit" aria-label={`Edit ${r.job_work_no}`} onClick={() => open(r.doc_id, 'edit')}><Pencil size={17} /></button><button disabled={busy} type="button" title="Delete" aria-label={`Delete ${r.job_work_no}`} className="text-red-600" onClick={() => setDeleting(r)}><Trash2 size={17} /></button></>}
       </div></td>
     </tr>) : <tr><td colSpan={13} className="p-6 text-center text-gray-500">{pending ? 'No materials pending return.' : 'No job work records.'}</td></tr>}</tbody></table></div>

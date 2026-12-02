@@ -18,6 +18,7 @@ $jwInput=['request_key'=>'10000000-0000-4000-8000-000000000001','issue_date'=>da
 $_SESSION['uid']=$storeUser;
 reject(fn()=>job_work_create($jwInput),'Job work cannot issue stock reserved for BOQs');
 check((int)db_value('SELECT COUNT(*) FROM job_work_docs')===0,'Failed outbound issue rolls back its document');
+check((int)db_value('SELECT job_work_next FROM document_settings WHERE id=1')===1,'Failed job work issue does not consume a document number');
 $_SESSION['uid']=$crmActor;
 boq_release($jwItem,['variant_id'=>$jwVariant]);
 $_SESSION['uid']=$storeUser;
