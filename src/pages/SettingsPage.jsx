@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { settingsApi } from '../api/client';
+import { settingsApi, itemsApi, imageUrl } from '../api/client';
 
 const series = [
   ['order_next', 'Next Order No.', 'ORD'],
@@ -20,6 +20,19 @@ export default function SettingsPage() {
   function change(key, value) {
     setForm(prev => ({ ...prev, [key]: value }));
     setSaved(false);
+  }
+  async function uploadLogo(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      const result = await itemsApi.upload(file);
+      change('logo_path', result.data.path);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
   }
   async function save(event) {
     event.preventDefault();
@@ -42,6 +55,12 @@ export default function SettingsPage() {
         <label className="sm:col-span-2 lg:col-span-4">Org. Name
           <input className={input} maxLength={150} value={form.org_name} onChange={e => change('org_name', e.target.value)} />
         </label>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <label className="block">Upload Logo
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadLogo} className="mt-1 block text-sm" />
+          </label>
+          {form.logo_path && <img src={imageUrl(form.logo_path)} alt="Organization logo" className="mt-3 max-h-24 max-w-full object-contain" />}
+        </div>
         {series.map(([key, label, prefix]) => <label key={key}>{label}
           <input className={input} type="number" required min="1" max="999999999999" step="1" value={form[key]} onChange={e => change(key, e.target.value)} />
           {form[key] && <small className="text-gray-500">{prefix}-{String(form[key]).padStart(4, '0')}</small>}
@@ -49,7 +68,7 @@ export default function SettingsPage() {
       </fieldset>
       <div className="mt-5 flex items-center justify-end gap-3">
         {saved && <span role="status">Settings saved.</span>}
-        <button disabled={busy} className="rounded-lg bg-brand-600 px-4 py-2 text-white">{busy ? 'Saving…' : 'Save Settings'}</button>
+        <button disabled={busy} className="rounded-lg bg-brand-600 px-4 py-2 text-white">Save Settings</button>
       </div>
     </form> : !error && <p>Loading settings…</p>}
   </section>;
