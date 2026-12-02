@@ -35,6 +35,7 @@ require __DIR__ . '/handlers/inventory.php';
 require __DIR__ . '/handlers/crm.php';
 require __DIR__ . '/handlers/enquiries.php';
 require __DIR__ . '/handlers/samples.php';
+require __DIR__ . '/handlers/job_work.php';
 require __DIR__ . '/handlers/whatsapp.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -58,6 +59,7 @@ try {
     migrate_whatsapp();
     migrate_enquiries();
     migrate_operations();
+    migrate_job_work();
     migrate_enquiry_sheet();
     if ($area === 'enquiry-sync') {
         if($method!=='POST')throw new ApiError('Not found.',404);
@@ -113,6 +115,7 @@ try {
             break;
         case 'whatsapp': whatsapp_route($method, $parts); break;
         case 'samples': samples_route($method,$parts); break;
+        case 'job-work': job_work_route($method,$parts); break;
         case 'enquiries': enquiries_route($method, $parts); break;
         case 'contacts': contacts_route($method, $parts); break;
         case 'crm-followups': crm_followups_route($method, $parts); break;

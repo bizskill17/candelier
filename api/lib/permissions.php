@@ -53,6 +53,12 @@ function require_item_access(int $id): void {
 }
 function authorize_request(string $method, ?string $area, array $parts): void {
     require_roles(['Admin','Store','Sales']);
+    if ($area === 'job-work') {
+        require_roles(['Admin','Store']);
+        if ($method === 'GET' || ($method === 'POST' && (!$parts || (count($parts) === 2 && ctype_digit($parts[0]) && $parts[1] === 'returns')))) return;
+        require_admin();
+        return;
+    }
     if ($area === 'whatsapp' || (in_array($area, ['masters', 'lookup'], true) && ($parts[0] ?? '') === 'users')) {
         require_admin();
         return;
