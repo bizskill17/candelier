@@ -120,6 +120,8 @@ export const ordersApi = {
   pendingBoq: (q) => request('GET', 'order-items', { params: { pending_boq: 1, q } }),
   dispatch: (itemId, body) => request('PUT', `order-items/${itemId}/dispatch`, { body }),
   undoDispatch: (itemId) => request('DELETE', `order-items/${itemId}/dispatch`),
+  saveDirectDispatch: (id, body) => request(id ? 'PUT' : 'POST', id ? `dispatches/${id}` : 'dispatches', { body }),
+  deleteDirectDispatch: (id) => request('DELETE', `dispatches/${id}`),
   dispatches: (params) => request('GET', 'dispatches', { params }),
 };
 

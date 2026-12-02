@@ -113,7 +113,7 @@ try {
         case 'leads':           leads_route($method, $parts); break;
         case 'followup-logs':   if ($method !== 'GET') throw new ApiError('Not found.', 404); json_out(followup_logs()); break;
         case 'follow-ups':      if ($method !== 'GET') throw new ApiError('Not found.', 404); json_out(followups_due()); break;
-        case 'dispatches':      if ($method !== 'GET') throw new ApiError('Not found.', 404); json_out(dispatch_list()); break;
+        case 'dispatches':      dispatch_route($method, $parts); break;
         case 'low-stock':       if ($method !== 'GET') throw new ApiError('Not found.', 404); json_out(low_stock()); break;
         case 'dashboard':       if ($method !== 'GET') throw new ApiError('Not found.', 404); json_out(dashboard()); break;
         default: throw new ApiError('Not found.', 404);

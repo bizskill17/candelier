@@ -92,6 +92,7 @@ function authorize_request(string $method, ?string $area, array $parts): void {
         if($method==='PATCH'&&$area==='production'&&$parts===['bulk'])return;
         if($method==='PATCH'&&$area==='order-items'&&$second==='production-status')return;
         if($method==='PUT'&&$area==='order-items'&&$second==='dispatch')return;
+        if($method==='POST'&&$area==='dispatches'&&!$parts)return;
         if($method==='POST'&&$area==='boq'&&$second==='book')return;
     }
     throw new ApiError('Only Admin can correct, edit, delete or cancel saved records.',403);
