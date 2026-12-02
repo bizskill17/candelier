@@ -4,7 +4,7 @@ export function canAccessPath(path, role) {
  if(role==='Admin')return true;
  if(!['Sales','Store'].includes(role))return false;
  const base=path.split('/')[1]||'';
- if(['sample-inventory','sample-issues'].includes(base)&&role==='Sales')return false;
+ if(['sample-inventory','sample-issues','sample-material-out'].includes(base)&&role==='Sales')return false;
  if(base==='enquiry-settings')return false;
  if(['enquiries','enquiry-sync-history'].includes(base)&&role==='Store')return false;
  if(['whatsapp','whatsapp-failed','whatsapp-settings'].includes(base))return false;
