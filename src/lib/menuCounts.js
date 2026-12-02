@@ -22,7 +22,6 @@ const counters = {
   'production-in-progress': () => productionApi.list({ status: 'In Progress', page: 1 }).then(size),
   'ready-to-dispatch': () => productionApi.list({ status: 'Complete', page: 1 }).then(size),
   dispatches: () => ordersApi.dispatches({}).then(size),
-  'enquiry-sync-history': () => enquiriesApi.history({ page: 1 }).then(size),
   'followup-logs': () => historyApi.list({ page: 1 }).then(size),
   client_categories: master('client_categories'),
   states: master('states'),
