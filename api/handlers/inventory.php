@@ -31,7 +31,7 @@ function inventory_rows(?int $materialId = null, string $q = ''): array
                 COALESCE(SUM(CASE WHEN s.ref_type = 'opening' THEN s.quantity END), 0) AS opening,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'receipt' THEN s.quantity END), 0) AS purchased,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'receipt' AND r.receipt_type = 'Sample' THEN s.quantity END), 0) AS samples,
-                COALESCE(-SUM(CASE WHEN s.ref_type = 'issue' THEN s.quantity END), 0) AS issued,
+                COALESCE(-SUM(CASE WHEN s.ref_type IN ('issue','sample_out') THEN s.quantity END), 0) AS issued,
                 COALESCE(-SUM(CASE WHEN s.ref_type = 'damage' THEN s.quantity END), 0) AS damaged,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'adjustment' THEN s.quantity END), 0) AS adjusted,
                 COALESCE(SUM(s.quantity), 0) AS in_stock,
@@ -114,6 +114,8 @@ function move_party(string $type, int $id): ?string
         case 'receipt':
             $r = db_one('SELECT h.receipt_type, s.name FROM material_receipts h JOIN suppliers s ON s.id = h.supplier_id WHERE h.id = :id', ['id' => $id]);
             return $r ? "{$r['name']} ({$r['receipt_type']})" : null;
+        case 'sample_out':
+            return db_value('SELECT c.name FROM sample_out_docs h JOIN contacts c ON c.id=h.issued_to WHERE h.id=?',[$id]) ?: null;
         case 'issue':
             $iid = db_value('SELECT order_item_id FROM material_issues WHERE id = :id', ['id' => $id]);
             return $iid ? item_find((int) $iid)['label'] : null;
