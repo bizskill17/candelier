@@ -4,6 +4,7 @@ import WhatsAppPage from './pages/whatsapp/WhatsAppPage';
 import EnquiriesPage from './pages/crm/EnquiriesPage';
 import EnquirySettings from './pages/crm/EnquirySettings';
 import Layout from './components/Layout';
+import SettingsPage from './pages/SettingsPage';
 import Dashboard from './pages/Dashboard';
 import MasterPage from './pages/MasterPage';
 import NotFound from './pages/NotFound';
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="lead-sources" element={<MasterPage key="lead_sources" module={mod('lead_sources')} />} />
           <Route path="client-categories" element={<MasterPage key="client_categories" module={mod('client_categories')} />} />
           <Route path="states" element={<MasterPage key="states" module={mod('states')} />} />
+          <Route path="settings" element={isAdmin ? <SettingsPage /> : <NotFound />} />
           <Route path="users" element={isAdmin ? <MasterPage key="users" module={mod('users')} /> : <NotFound />} />
           <Route path="*" element={<NotFound />} />
         </Route>

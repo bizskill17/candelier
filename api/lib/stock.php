@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/document_settings.php';
 // Stock, specification ("variant") and booking helpers.
 //
 // A variant is one material + one set of specification values.
@@ -34,6 +35,15 @@ function valid_date(?string $d): bool
 // Next running number like MIN-0001.
 function next_doc_no(string $table, string $prefix, string $col): string
 {
+    if (isset(DOCUMENT_SERIES[$table])) {
+        [$field] = DOCUMENT_SERIES[$table];
+        $n = (int) db_value("SELECT $field FROM document_settings WHERE id=1 FOR UPDATE");
+        do {
+            $no = $prefix . '-' . str_pad((string)$n++, 4, '0', STR_PAD_LEFT);
+        } while (db_one("SELECT $col FROM $table WHERE $col=? FOR UPDATE", [$no]));
+        db()->prepare("UPDATE document_settings SET $field=? WHERE id=1")->execute([$n]);
+        return $no;
+    }
     $n = (int) db_value("SELECT COUNT(*) FROM $table") + 1;
     do {
         $no = $prefix . '-' . str_pad((string) $n, 4, '0', STR_PAD_LEFT);

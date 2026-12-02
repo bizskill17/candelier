@@ -195,3 +195,8 @@ export const enquiriesApi = {filters:()=>request('GET','enquiries/filters'),list
 export const samplesApi={orders:p=>request('GET','samples/orders',{params:p}),list:p=>request('GET','samples',{params:p}),history:p=>request('GET','samples/history',{params:p}),issue:body=>request('POST','samples/issue',{body}),review:(id,body)=>request('POST',`samples/${id}/review`,{body})};
 export const drawingApi={save:(id,body)=>request('PUT',`order-items/${id}/drawing`,{body}),pending:q=>request('GET','order-items',{params:{pending_drawing:1,q}})};
 export const materialPhotoApi=(id,photo_path)=>request('PATCH',`materials/${id}/photo`,{body:{photo_path}});
+
+export const settingsApi = {
+  get: () => request('GET', 'settings'),
+  save: (body) => request('PUT', 'settings', { body }),
+};

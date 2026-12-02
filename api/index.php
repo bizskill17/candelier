@@ -82,6 +82,7 @@ try {
     authorize_request($method, $area, $parts);
 
     switch ($area) {
+        case 'settings': document_settings_route($method); break;
         case 'masters':         masters_route($method, $parts); break;
         case 'lookup':          lookup_route($method, $parts); break;
         case 'materials':       materials_route($method, $parts); break;

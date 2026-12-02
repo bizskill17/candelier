@@ -1,6 +1,7 @@
 <?php
 function migrate_operations(): void {
  migrate_operations_base();
+ migrate_document_settings();
  $version='20261028_sample_issue_recipient_v1';
  if(db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version]))return;
  $lock='sample_recipient_'.substr(hash('sha256',(string)db_value('SELECT DATABASE()')),0,20);
