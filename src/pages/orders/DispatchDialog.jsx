@@ -9,12 +9,13 @@ import SearchSelect from '../../components/SearchSelect';
 import DateInput from '../../components/DateInput';
 import { inputCls } from '../../components/table';
 import { today } from '../../lib/util';
+import { ContactForm } from '../crm/CrmShared';
 
 // Dispatch one order item (or edit / undo its dispatch).
 //   item: { id, line_no, item_title, dispatch }   label: shown in the title
 export default function DispatchDialog({ item, label, direct = false, onClose, onDone }) {
   const toast = useToast();
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, canCreateSales } = useAuth();
   const d = item?.dispatch;
   const [requestKey] = useState(() => direct && !d ? crypto.randomUUID() : null);
   const blankItem = () => ({ name: '', quantity: '1', remarks: '', values: {} });
@@ -32,6 +33,15 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
     dispatch_by: d?.dispatch_by || user?.name || '', dispatch_document: d?.dispatch_document || '', dispatch_document_name: d?.dispatch_document_name || '', dispatch_lr_copy: d?.dispatch_lr_copy || '', dispatch_lr_copy_name: d?.dispatch_lr_copy_name || '',
     dispatch_date: d?.dispatch_date || today(), transporter_id: d?.transporter_id || '', vehicle_no: d?.vehicle_no || '', docket_no: d?.docket_no || '', remarks: d?.remarks || '',
   });
+  const [contacts, setContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(direct);
+  const [customerOpen, setCustomerOpen] = useState(false);
+  useEffect(() => {
+    if (!direct) return;
+    api.lookup('contacts').then(result => setContacts(result.data))
+      .catch(error => toast(error.message, 'error'))
+      .finally(() => setContactsLoading(false));
+  }, [direct]);
   const [transporters, setTransporters] = useState(null);
   const [dispatchUsers, setDispatchUsers] = useState(null);
   const [errors, setErrors] = useState({});
@@ -46,6 +56,19 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
   useEffect(() => { ordersApi.users().then((r) => setDispatchUsers(r.data)).catch((e) => { setDispatchUsers([]); toast(e.message, 'error'); }); }, []);
   const userNames = [...new Set([...(dispatchUsers || []).filter((u) => u.is_active || u.name === form.dispatch_by).map((u) => u.name), ...(form.dispatch_by ? [form.dispatch_by] : [])])];
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
+
+  const recipientOptions = contacts.filter(contact => contact.is_active || contact.name === form.direct_recipient)
+    .map(contact => ({ value: contact.name, label: contact.mobile ? `${contact.name} · ${contact.mobile}` : contact.name }));
+  if (form.direct_recipient && !recipientOptions.some(option => option.value === form.direct_recipient)) {
+    recipientOptions.push({ value: form.direct_recipient, label: form.direct_recipient });
+  }
+  function selectRecipient(name, contact = contacts.find(row => row.name === name)) {
+    setForm(current => ({
+      ...current,
+      direct_recipient: name,
+      direct_address: contact?.address && contact.address.length <= 255 ? contact.address : '',
+    }));
+  }
 
   const addTransporter = async () => {
     setAddingBusy(true); setTransporterError('');
@@ -83,16 +106,23 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
   };
 
   return (
-    <Modal open wide title={direct ? "Direct Dispatch" : "Dispatch Form"} onClose={() => { if (!busy && !uploading && !addingBusy) onClose(); }}
+    <>
+    <Modal open wide fullScreen={direct} title={direct ? "Direct Dispatch" : "Dispatch Form"} onClose={() => { if (!busy && !uploading && !addingBusy) onClose(); }}
       footer={<>
         {!direct && d && isAdmin && <button onClick={undo} disabled={busy || uploading || addingBusy} className="mr-auto rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Undo dispatch</button>}
         <button onClick={onClose} disabled={busy || uploading || addingBusy} className="btn-dismiss px-3 py-2">Cancel</button>
-        <button onClick={save} disabled={busy || uploading || addingBusy || (direct && !fields)} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Saving…' : d ? 'Save' : 'Dispatch'}</button>
+        <button onClick={save} disabled={busy || uploading || addingBusy || (direct && (!fields || !form.direct_recipient))} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Saving…' : d ? 'Save' : 'Dispatch'}</button>
       </>}>
       {direct ? <div className="mb-4 space-y-3">
-        <label className="block">Recipient <span className="text-red-600">*</span>
-          <input className={inputCls()} value={form.direct_recipient} maxLength={150} onChange={e => set('direct_recipient', e.target.value)} />
-        </label>
+        <div>
+          <label htmlFor="dp-recipient" className="mb-1 block">Recipient <span className="text-red-600">*</span></label>
+          <div className="flex items-stretch gap-2">
+            <div className="min-w-0 flex-1"><SearchSelect id="dp-recipient" options={recipientOptions} value={form.direct_recipient}
+              onChange={name => selectRecipient(name)} disabled={contactsLoading || busy} placeholder="Select contact" /></div>
+            {canCreateSales && <button type="button" onClick={() => setCustomerOpen(true)} disabled={busy || contactsLoading}
+              className="rounded-lg border border-gray-300 px-3 text-brand-600" aria-label="Add new customer" title="Add new customer"><Plus size={16} /></button>}
+          </div>
+        </div>
         <label className="block">Delivery Address
           <input className={inputCls()} value={form.direct_address} maxLength={255} onChange={e => set('direct_address', e.target.value)} />
         </label>
@@ -167,5 +197,10 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
       </div>
       {viewDocument && <DrawingViewer path={viewDocument === 'lr' ? form.dispatch_lr_copy : form.dispatch_document} name={viewDocument === 'lr' ? form.dispatch_lr_copy_name : form.dispatch_document_name} title={viewDocument === 'lr' ? 'LR Copy' : 'Dispatch Document'} onClose={() => setViewDocument('')} />}
     </Modal>
+    {customerOpen && <ContactForm onClose={() => setCustomerOpen(false)} onSaved={customer => {
+      setContacts(current => [...current.filter(contact => contact.id !== customer.id), customer].sort((a, b) => a.name.localeCompare(b.name)));
+      selectRecipient(customer.name, customer);
+    }} />}
+    </>
   );
 }
