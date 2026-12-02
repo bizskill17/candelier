@@ -61,13 +61,9 @@ export default function Sidebar({ orgName, collapsed, mobileOpen, onCloseMobile,
       >
         {/* Brand */}
         <div className="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 bg-sidebar px-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">
-            C
-          </div>
           {!narrow && (
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-white" title={orgName}>{orgName}</div>
-              <div className="truncate text-xs text-sidebar-muted">Management System</div>
             </div>
           )}
           <button
