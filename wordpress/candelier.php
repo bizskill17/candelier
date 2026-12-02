@@ -364,7 +364,7 @@ function candelier_render_app(string $basename): void
     $file = CANDELIER_DIR . 'app/index.html';
     $html = is_file($file) ? file_get_contents($file) : '<p>Candelier app files are missing. Upload the plugin again.</p>';
     $assets = plugins_url('app/assets/', CANDELIER_FILE);
-    $html = str_replace(['"./assets/', "'./assets/"], ['"' . $assets, "'" . $assets], $html);
+    $html = str_replace(['"./assets/', "'./assets/", '"/assets/', "'/assets/"], ['"' . $assets, "'" . $assets, '"' . $assets, "'" . $assets], $html);
     $cfg = candelier_config();
     $runtime = [
         'apiBase'   => wp_make_link_relative($cfg['api_url']),
