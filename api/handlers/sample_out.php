@@ -79,16 +79,23 @@ function sample_out_save(array $in): array
 
 function sample_history(): array
 {
-    return crm_page("SELECT s.id,s.issue_no,s.issue_date,s.variant_id,s.quantity,s.fulfills_boq,s.notes,
-        o.order_no,i.line_no,m.name material_name,u.name issued_by_name,r.name issued_to_name,
-        'Sample Inventory' stock_source,s.created_at FROM sample_issues s
-        JOIN order_items i ON i.id=s.order_item_id JOIN orders o ON o.id=i.order_id
-        JOIN material_variants v ON v.id=s.variant_id JOIN materials m ON m.id=v.material_id
-        JOIN users u ON u.id=s.issued_by LEFT JOIN users r ON r.id=s.issued_to_id
-        UNION ALL SELECT l.id,CONCAT('SMO-',LPAD(h.id,GREATEST(4,CHAR_LENGTH(h.id)),'0')),h.issue_date,
-        l.variant_id,l.quantity,0,l.remarks,NULL,NULL,m.name,u.name,COALESCE(h.issued_to_text,c.name),'Regular Inventory',h.created_at
+    $view = $_GET['view'] ?? 'out';
+    if (!in_array($view, ['out','orders'], true)) throw new ApiError('Choose a valid sample history view.',422);
+    if ($view === 'orders') {
+        return crm_page("SELECT s.id,s.issue_no,s.issue_date,s.variant_id,s.quantity,s.fulfills_boq,s.notes,
+            o.order_no,i.line_no,m.name material_name,u.name issued_by_name,r.name issued_to_name,
+            'Sample Inventory' stock_source,s.created_at FROM sample_issues s
+            JOIN order_items i ON i.id=s.order_item_id JOIN orders o ON o.id=i.order_id
+            JOIN material_variants v ON v.id=s.variant_id JOIN materials m ON m.id=v.material_id
+            JOIN users u ON u.id=s.issued_by LEFT JOIN users r ON r.id=s.issued_to_id
+            WHERE " . order_visibility_sql() . " ORDER BY s.created_at DESC,s.id DESC");
+    }
+    return crm_page("SELECT l.id,CONCAT('SMO-',LPAD(h.id,GREATEST(4,CHAR_LENGTH(h.id)),'0')) issue_no,
+        h.issue_date,l.variant_id,l.quantity,0 fulfills_boq,l.remarks notes,
+        NULL order_no,NULL line_no,m.name material_name,u.name issued_by_name,
+        COALESCE(h.issued_to_text,c.name) issued_to_name,'Regular Inventory' stock_source,h.created_at
         FROM sample_out_docs h JOIN sample_out_lines l ON l.doc_id=h.id
         LEFT JOIN contacts c ON c.id=h.issued_to JOIN users u ON u.id=h.issued_by
         JOIN material_variants v ON v.id=l.variant_id JOIN materials m ON m.id=v.material_id
-        ORDER BY created_at DESC,stock_source,id DESC");
+        ORDER BY h.created_at DESC,h.id DESC,l.id DESC");
 }
