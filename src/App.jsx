@@ -59,6 +59,7 @@ export default function App() {
           <Route path="sample-material-out" element={<SampleOut />} />
           <Route path="sample-inventory" element={<SamplesPage key="inventory"/>}/>
           <Route path="sample-issues" element={<SamplesPage key="history" history/>}/>
+          <Route path="sample-order-issues" element={<SamplesPage key="order-history" history orderHistory/>}/>
           <Route path="pending-drawing" element={<PendingBoq drawing key="drawing"/>}/>
           <Route path="pending-boq" element={<PendingBoq />} />
           <Route path="opening-stock" element={<OpeningStock />} />
