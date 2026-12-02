@@ -1,6 +1,6 @@
 // The left menu. Quantities only: no rates or prices anywhere.
 import {
-  LayoutDashboard, FilePlus2, ListOrdered, Truck, ClipboardList, PackageOpen, PackagePlus, PackageMinus,
+  Settings, LayoutDashboard, FilePlus2, ListOrdered, Truck, ClipboardList, PackageOpen, PackagePlus, PackageMinus,
   AlertOctagon, UserPlus, Contact, PhoneCall, Megaphone, MapPin, ScrollText, Warehouse, Boxes, ListChecks, Tags, Handshake, Building2, Send, UserCog,
 } from 'lucide-react';
 
@@ -106,6 +106,7 @@ export const menu = [
   {
     heading: 'Administration',
     items: [
+      { key: 'settings', label: 'Settings', path: '/settings', icon: Settings, adminOnly: true },
       { key: 'users', label: 'Users', path: '/users', icon: UserCog, adminOnly: true, description: 'Sign-in accounts and roles.' },
     ],
   },
