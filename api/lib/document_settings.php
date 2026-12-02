@@ -28,6 +28,13 @@ function migrate_document_settings(): void
 function document_settings_route(string $method): void
 {
     require_admin();
+    if (!db_value("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='document_settings' AND column_name='logo_path'")) {
+        try {
+            db()->exec('ALTER TABLE document_settings ADD logo_path VARCHAR(255) NULL');
+        } catch (PDOException $e) {
+            if ((int)($e->errorInfo[1] ?? 0) !== 1060) throw $e;
+        }
+    }
     if ($method === 'GET') {
         json_out(db_one('SELECT * FROM document_settings WHERE id=1'));
         return;
@@ -39,12 +46,16 @@ function document_settings_route(string $method): void
     stock_transaction_begin();
     try {
         $row = db_one('SELECT * FROM document_settings WHERE id=1 FOR UPDATE');
-        $allowed = array_merge(['org_name'], array_column(DOCUMENT_SERIES, 0));
+        $allowed = array_merge(['org_name', 'logo_path'], array_column(DOCUMENT_SERIES, 0));
         foreach ($changes as $field => $value) {
             if (!in_array($field, $allowed, true)) throw new ApiError('Unknown setting.', 422);
             if ((string)$row[$field] !== (string)($input['original'][$field] ?? null))
                 throw new ApiError('Settings changed. Reload the page and try again.', 409);
-            if ($field === 'org_name') {
+            if ($field === 'logo_path') {
+                $value = clean_image_path($value);
+                if ($value === false || ($value && !is_file(upload_root() . '/' . $value)))
+                    throw new ApiError('Choose an uploaded logo image.', 422);
+            } elseif ($field === 'org_name') {
                 $value = trim((string)$value);
                 if (mb_strlen($value) > 150) throw new ApiError('Organization name must be 150 characters or less.', 422);
             } else {
