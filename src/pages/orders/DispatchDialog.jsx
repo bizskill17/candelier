@@ -170,7 +170,7 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead className={theadCls}><tr>
-                {['#', 'Item Name', 'Quantity', ...specifications.values(), 'Item Remarks', 'Action'].map((name, index) =>
+                {['#', 'Area', 'Quantity', ...specifications.values(), 'Item Remarks', 'Action'].map((name, index) =>
                   <th key={index} scope="col" className={thCls}>{name}</th>
                 )}
               </tr></thead>
@@ -190,7 +190,7 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
           </div>
         </section>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div className={direct ? 'grid grid-cols-2 gap-3 lg:grid-cols-3' : 'grid grid-cols-2 gap-3'}>
         <div>
           <label htmlFor="dp-vehicle" className="mb-1 block text-sm font-medium text-gray-700">Vehicle No.</label>
           <input id="dp-vehicle" value={form.vehicle_no} onChange={(e) => set('vehicle_no', e.target.value.toUpperCase())} className={inputCls(errors.vehicle_no)} placeholder="AS01AB1234" />
@@ -199,14 +199,14 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
           <label htmlFor="dp-docket" className="mb-1 block text-sm font-medium text-gray-700">Docket / LR No.</label>
           <input id="dp-docket" value={form.docket_no} onChange={(e) => set('docket_no', e.target.value)} className={inputCls(errors.docket_no)} />
         </div>
-        <div className="col-span-2">
+        <div className={direct ? 'col-span-2 lg:col-span-1' : 'col-span-2'}>
           <label htmlFor="dp-by" className="mb-1 block text-sm font-medium text-gray-700">Dispatch By</label>
           <SearchSelect id="dp-by" value={form.dispatch_by} onChange={(value) => set('dispatch_by', value)}
             options={[{ value: '', label: 'Select user' }, ...userNames.map((name) => ({ value: name, label: name }))]}
             placeholder="Select user" disabled={dispatchUsers === null || busy} error={errors.dispatch_by} />
           {errors.dispatch_by && <p className="mt-1 text-xs text-red-600">{errors.dispatch_by}</p>}
         </div>
-        <div className="col-span-2">
+        <div className="col-span-full">
           <label htmlFor="dp-lr-copy" className="mb-1 block text-sm font-medium text-gray-700">LR Copy (PDF or image)</label>
           {form.dispatch_lr_copy && <div className="mb-2 flex items-center justify-between gap-2"><button type="button" onClick={() => setViewDocument('lr')} className="truncate text-brand-600 underline">{form.dispatch_lr_copy_name || 'View LR Copy'}</button><button type="button" disabled={busy || uploading} onClick={() => setForm((prev) => ({ ...prev, dispatch_lr_copy: '', dispatch_lr_copy_name: '' }))} className="text-xs text-red-600">Remove LR Copy</button></div>}
           <input id="dp-lr-copy" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy || uploading} onChange={(e) => uploadDocument(e, 'dispatch_lr_copy')} className="block w-full text-sm" />
@@ -217,7 +217,7 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
           <input id="dp-document" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy || uploading} onChange={(e) => uploadDocument(e, 'dispatch_document')} className="block w-full text-sm" />
           {errors.dispatch_document && <p className="mt-1 text-xs text-red-600">{errors.dispatch_document}</p>}
         </div>
-        <div className="col-span-2">
+        <div className="col-span-full">
           <label htmlFor="dp-remarks" className="mb-1 block text-sm font-medium text-gray-700">Remarks</label>
           <textarea id="dp-remarks" rows={2} value={form.remarks} onChange={(e) => set('remarks', e.target.value)} className={inputCls(errors.remarks)} />
         </div>
