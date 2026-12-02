@@ -88,7 +88,6 @@ export default function SampleOut() {
         <td className={tdCls}>{v ? fmtQty(v.available) : '—'}</td>
         <td className={tdCls}><input aria-label="Quantity Out" type="number" min="0.001" step="0.001" required className={inputCls(Boolean(invalid) && String(invalid)===String(row.variant_id))} value={row.quantity} onChange={e=>update(row.key,{quantity:e.target.value})}/></td>
         <td className={tdCls}>{v?.unit || '—'}</td>
-        <td className={tdCls}><input aria-label="Remarks" maxLength={255} className={inputCls()} value={row.remarks} onChange={e=>update(row.key,{remarks:e.target.value})}/></td>
         <td className={tdCls}><button type="button" aria-label="Remove row" onClick={()=>setLines(prev=>prev.filter(x=>x.key!==row.key))}><Trash2 size={16}/></button></td>
       </tr>;
     })}</tbody></table></div><button type="button" className="p-3 text-brand-600" onClick={()=>setLines(prev=>[...prev,blank()])}>+ Add Row</button></div>
