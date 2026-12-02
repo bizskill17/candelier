@@ -79,6 +79,11 @@ try {
     if ($area === 'health') { db_value('SELECT 1'); json_out(['ok' => true, 'time' => now()]); exit; }
 
     $me = require_login();
+    if ($area === 'branding' && !$parts && $method === 'GET') {
+        $settings = db_one('SELECT * FROM document_settings WHERE id=1');
+        json_out(['org_name' => $settings['org_name'] ?? '', 'logo_path' => $settings['logo_path'] ?? null]);
+        exit;
+    }
     authorize_request($method, $area, $parts);
 
     switch ($area) {

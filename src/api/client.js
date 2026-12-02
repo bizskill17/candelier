@@ -197,6 +197,7 @@ export const drawingApi={save:(id,body)=>request('PUT',`order-items/${id}/drawin
 export const materialPhotoApi=(id,photo_path)=>request('PATCH',`materials/${id}/photo`,{body:{photo_path}});
 
 export const settingsApi = {
+  branding: () => request('GET', 'branding'),
   get: () => request('GET', 'settings'),
   save: (body) => request('PUT', 'settings', { body }),
 };

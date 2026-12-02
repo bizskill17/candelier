@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { settingsApi, itemsApi, imageUrl } from '../api/client';
 
 const series = [
@@ -9,6 +10,7 @@ const series = [
 ];
 
 export default function SettingsPage() {
+  const { setBranding } = useOutletContext();
   const [original, setOriginal] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -43,6 +45,7 @@ export default function SettingsPage() {
       const data = await settingsApi.save({ changes, original });
       setOriginal(data);
       setForm(data);
+      setBranding({ org_name: data.org_name, logo_path: data.logo_path });
       setSaved(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
