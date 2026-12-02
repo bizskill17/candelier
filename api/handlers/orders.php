@@ -544,9 +544,13 @@ function direct_dispatch_save(?int $id, array $in): array
             $name = trim((string) ($line['name'] ?? ''));
             $quantity = $line['quantity'] ?? null;
             $remarks = trim((string) ($line['remarks'] ?? ''));
-            if ($name === '' || mb_strlen($name) > 150 || !qty_ok($quantity) || mb_strlen($remarks) > 255) {
-                throw new ApiError('Enter an item name and a positive quantity on row ' . ($index + 1) . '. Keep remarks under 255 characters.', 422);
-            }
+            $row = $index + 1;
+            $errors = [];
+            if ($name === '') $errors["row $row Area"] = 'Enter an area.';
+            elseif (mb_strlen($name) > 150) $errors["row $row Area"] = 'Use 150 characters or fewer.';
+            if (!qty_ok($quantity)) $errors["row $row Quantity"] = 'Enter a positive quantity from 0.001 to 999999999.';
+            if (mb_strlen($remarks) > 255) $errors["row $row Item Remarks"] = 'Use 255 characters or fewer.';
+            if ($errors) throw new ApiError("Check dispatch row $row.", 422, $errors);
             $details = [];
             foreach ($fields as $fieldId => $fieldName) {
                 $value = trim((string) ($line['values'][$fieldId] ?? ''));
