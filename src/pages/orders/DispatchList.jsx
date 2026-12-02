@@ -93,7 +93,7 @@ export default function DispatchList() {
                   <td className={`${tdCls} tabular-nums`}>{d.line_no || '—'}</td>
                   <td className={tdCls}>{d.customer_name}</td>
                   <td className={tdCls}>{d.project_name || <span className="text-gray-300">—</span>}</td>
-                  <td className={`${tdCls} font-medium text-gray-900`}>{d.items?.length ? d.items.map((line, index) => <div key={index} className="mb-1 last:mb-0">
+                  <td className={`${tdCls} min-w-[320px] w-[360px] whitespace-normal break-words font-medium text-gray-900`}>{d.items?.length ? d.items.map((line, index) => <div key={index} className="mb-1 last:mb-0">
                     {line.name}{d.dispatch_type === 'Direct' && <div className="text-xs font-normal">Qty: {line.quantity}{line.details.map(spec => ` · ${spec.name}: ${spec.value}`)}</div>}
                     {line.remarks && <div className="text-xs font-normal italic text-gray-500">{line.remarks}</div>}
                   </div>) : <>{d.item_title}{d.item_remarks && <div className="text-xs font-normal italic text-gray-500">{d.item_remarks}</div>}</>}</td>

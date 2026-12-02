@@ -109,7 +109,7 @@ export default function ProductionPage({ status }) {
 
   return <div className="mx-auto max-w-screen-2xl space-y-4">
     <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-[200px] flex-1">
+      <div className="min-w-[320px] w-[360px] whitespace-normal break-words flex-1">
         <label htmlFor="production-customer" className="mb-1 block text-xs font-medium text-gray-600">Customer Name</label>
         <SearchSelect id="production-customer" value={query.customer_id} onChange={(v) => setFilter('customer_id', v)}
           options={[{ value: '', label: 'All customers' }, ...filters.customers.map((c) => ({ value: c.id, label: c.name }))]} />
@@ -150,13 +150,13 @@ export default function ProductionPage({ status }) {
               <td className={`${td} min-w-[150px] font-medium`}>{it.customer_name}</td>
               <td className={`${td} min-w-[130px]`}>{it.project_name || dash}</td>
               <td className={`${td} min-w-[100px]`}>{it.area || dash}</td>
-              <td className={`${td} min-w-[200px]`}><ItemDetailLines details={it.details} empty={it.item_title || dash} /></td>
+              <td className={`${td} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemDetailLines details={it.details} empty={it.item_title || dash} /></td>
               <td className={`${td} min-w-[165px]`}>
                 {canCreateStock && !ready ? <select aria-label={`Production Status for ${it.order_no} item ${it.line_no}`} value={pending[it.id]?.status ?? it.production_status} disabled={busy || loading} onChange={(e) => stageChange(it, 'status', e.target.value)} className={inputCls(false)}>
                   <option value="In Progress">In Progress</option><option value="Complete">Complete</option>
                 </select> : <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${ready ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>{it.production_status}</span>}
               </td>
-              <td className={`${td} min-w-[200px]`}>
+              <td className={`${td} min-w-[320px] w-[360px] whitespace-normal break-words`}>
                 {canEdit && !ready ? <textarea aria-label={`Remarks for ${it.order_no} item ${it.line_no}`} rows={3} maxLength={255} value={pending[it.id]?.remarks ?? it.remarks ?? ''} onChange={(e) => stageChange(it, 'remarks', e.target.value)} disabled={busy} placeholder="Enter remarks…" className={inputCls(false)} /> : <span className="whitespace-pre-wrap">{it.remarks || dash}</span>}
               </td>
               {ready && canCreateStock && <td className={`${td} min-w-[210px]`}><div className="flex flex-col items-start gap-2">

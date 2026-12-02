@@ -75,7 +75,7 @@ export default function PendingBoq({drawing=false}) {
                     <td className={`${td} min-w-[9rem] font-medium text-gray-900`}>{it.customer_name}</td>
                     <td className={`${td} min-w-[8rem]`}>{it.project_name || DASH}</td>
                     <td className={`${td} min-w-[7rem]`}>{it.area || DASH}</td>
-                    <td className={`${td} min-w-[14rem]`}><ItemDetailLines details={it.details} empty={DASH} /></td>
+                    <td className={`${td} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemDetailLines details={it.details} empty={DASH} /></td>
                     <td className={`${td} min-w-[10rem] text-gray-700`}>{it.remarks || DASH}</td>
                     <td className={`${td} whitespace-nowrap tabular-nums`}>{it.delivery_date ? <span className={late ? 'inline-flex items-center gap-1 font-medium text-red-600' : ''}>{late && <AlertTriangle size={12} />}{fmtDate(it.delivery_date)}</span> : DASH}</td>
                     <td className={`${td} text-center`}>

@@ -113,7 +113,7 @@ export default function OrderList() {
                   <td className={tdCls}>{o.customer_name || '—'}</td>
                   <td className={tdCls}>{o.project_name || '—'}</td>
                   <td className={tdCls}>{it.area || '—'}</td>
-                  <td className={`${tdCls} min-w-[215px]`}><ItemText item={it}/></td>
+                  <td className={`${tdCls} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemText item={it}/></td>
                   <td className={tdCls}>{it.reference_image ? <PhotoThumb path={it.reference_image} title={`Pattern Image — ${o.order_no} item ${it.line_no}`} /> : <span className="text-gray-300">—</span>}</td>
                   <td className={tdCls}>{it.component_image?<PhotoThumb path={it.component_image} title={`Component Image — ${o.order_no} item ${it.line_no}`}/>:'—'}</td>
                   <td className={`${tdCls} min-w-[120px] whitespace-pre-wrap`}>{it.remarks || '—'}</td>
