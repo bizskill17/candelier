@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { DrawingViewer } from '../../components/Drawing';
 import { api, ordersApi, itemsApi } from '../../api/client';
@@ -7,7 +7,7 @@ import { useToast } from '../../components/Toast';
 import Modal from '../../components/Modal';
 import SearchSelect from '../../components/SearchSelect';
 import DateInput from '../../components/DateInput';
-import { inputCls } from '../../components/table';
+import { inputCls, tdCls, thCls, theadCls } from '../../components/table';
 import { today } from '../../lib/util';
 import { ContactForm } from '../crm/CrmShared';
 
@@ -105,6 +105,13 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
     finally { setBusy(false); }
   };
 
+  const specifications = new Map((fields || []).map(field => [String(field.id), field.name]));
+  for (const line of lines) {
+    for (const field of line.details || []) {
+      if (field.field_id != null) specifications.set(String(field.field_id), field.name);
+    }
+  }
+
   return (
     <>
     <Modal open wide fullScreen={direct} title={direct ? "Direct Dispatch" : "Dispatch Form"} onClose={() => { if (!busy && !uploading && !addingBusy) onClose(); }}
@@ -113,7 +120,15 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
         <button onClick={onClose} disabled={busy || uploading || addingBusy} className="btn-dismiss px-3 py-2">Cancel</button>
         <button onClick={save} disabled={busy || uploading || addingBusy || (direct && (!fields || !form.direct_recipient))} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Saving…' : d ? 'Save' : 'Dispatch'}</button>
       </>}>
-      {direct ? <div className="mb-4 space-y-3">
+      {!direct && <div className="mb-4 space-y-1 rounded-lg bg-gray-50 p-3">
+        <p className="text-sm"><span className="font-semibold">Client Name:</span> {item.customer_name || '—'}</p>
+        <p className="break-words text-xs text-gray-500">{d?.dispatch_no && `${d.dispatch_no} · `}{String(label || '').split(' · ').map((part, index) => {
+          const colon = part.indexOf(':');
+          return <span key={index}>{index > 0 && ' · '}{colon > 0 ? <><strong className="font-semibold text-gray-700">{part.slice(0, colon + 1)}</strong>{part.slice(colon + 1)}</> : part}</span>;
+        })}</p>
+      </div>}
+      <div className={direct ? 'mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4' : 'mb-3 grid grid-cols-2 gap-3'}>
+        {direct && <>
         <div>
           <label htmlFor="dp-recipient" className="mb-1 block">Recipient <span className="text-red-600">*</span></label>
           <div className="flex items-stretch gap-2">
@@ -126,27 +141,7 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
         <label className="block">Delivery Address
           <input className={inputCls()} value={form.direct_address} maxLength={255} onChange={e => set('direct_address', e.target.value)} />
         </label>
-        {lines.map((line, index) => {
-          const specifications = new Map((fields || []).map(field => [String(field.id), field.name]));
-          for (const field of line.details || []) specifications.set(String(field.field_id), field.name);
-          return <fieldset key={index} disabled={busy} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-            <legend className="px-1 font-medium">Item {index + 1}</legend>
-            <label>Item Name <input className={inputCls()} value={line.name} maxLength={150} onChange={e => updateLine(index, { name: e.target.value })} /></label>
-            <label>Quantity <input className={inputCls()} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, { quantity: e.target.value })} /></label>
-            {[...specifications].map(([id, name]) => <label key={id}>{name}<input className={inputCls()} maxLength={150} value={line.values[id] ?? ''} onChange={e => updateLine(index, { values: { ...line.values, [id]: e.target.value } })} /></label>)}
-            <label className="sm:col-span-2">Item Remarks<input className={inputCls()} maxLength={255} value={line.remarks} onChange={e => updateLine(index, { remarks: e.target.value })} /></label>
-            {lines.length > 1 && <button type="button" className="justify-self-start text-red-600" onClick={() => setLines(current => current.filter((_, i) => i !== index))}>Remove item</button>}
-          </fieldset>;
-        })}
-        <button type="button" disabled={busy || lines.length >= 100} className="text-brand-700" onClick={() => setLines(current => [...current, blankItem()])}>+ Add item</button>
-      </div> : <div className="mb-4 space-y-1 rounded-lg bg-gray-50 p-3">
-        <p className="text-sm"><span className="font-semibold">Client Name:</span> {item.customer_name || '—'}</p>
-        <p className="break-words text-xs text-gray-500">{d?.dispatch_no && `${d.dispatch_no} · `}{String(label || '').split(' · ').map((part, index) => {
-          const colon = part.indexOf(':');
-          return <span key={index}>{index > 0 && ' · '}{colon > 0 ? <><strong className="font-semibold text-gray-700">{part.slice(0, colon + 1)}</strong>{part.slice(colon + 1)}</> : part}</span>;
-        })}</p>
-      </div>}
-      <div className="grid grid-cols-2 gap-3">
+        </>}
         <div>
           <label htmlFor="dp-date" className="mb-1 block text-sm font-medium text-gray-700">Dispatch Date <span className="text-red-500">*</span></label>
           <DateInput id="dp-date" max={today()} value={form.dispatch_date} onChange={(v) => set('dispatch_date', v)} error={errors.dispatch_date} />
@@ -164,6 +159,38 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
             <div className="flex gap-2"><button type="button" disabled={addingBusy} onClick={addTransporter} className="rounded bg-brand-600 px-2 py-1 text-xs text-white">{addingBusy ? 'Saving…' : 'Save Transporter'}</button><button type="button" disabled={addingBusy} onClick={() => setAdding(false)} className="text-xs text-gray-600">Cancel add</button></div>
           </div>}
         </div>
+      </div>
+      {direct && (
+        <section className="mb-4 rounded-lg border border-gray-200">
+          <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+            <h3 className="font-semibold text-gray-900">Items</h3>
+            <button type="button" disabled={busy || lines.length >= 100} className="text-brand-700 disabled:opacity-50"
+              onClick={() => setLines(current => [...current, blankItem()])}>+ Add item</button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className={theadCls}><tr>
+                {['#', 'Item Name', 'Quantity', ...specifications.values(), 'Item Remarks', 'Action'].map((name, index) =>
+                  <th key={index} scope="col" className={thCls}>{name}</th>
+                )}
+              </tr></thead>
+              <tbody>{lines.map((line, index) => (
+                <tr key={index}>
+                  <td className={tdCls}>{index + 1}</td>
+                  <td className={`${tdCls} min-w-44`}><input aria-label={`Item ${index + 1} name`} disabled={busy} className={inputCls()} value={line.name} maxLength={150} onChange={e => updateLine(index, { name: e.target.value })} /></td>
+                  <td className={`${tdCls} w-28 min-w-24`}><input aria-label={`Item ${index + 1} quantity`} disabled={busy} className={inputCls()} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, { quantity: e.target.value })} /></td>
+                  {[...specifications].map(([id, name]) => <td key={id} className={`${tdCls} min-w-32`}>
+                    <input aria-label={`Item ${index + 1} ${name}`} disabled={busy} className={inputCls()} maxLength={150} value={line.values[id] ?? ''} onChange={e => updateLine(index, { values: { ...line.values, [id]: e.target.value } })} />
+                  </td>)}
+                  <td className={`${tdCls} min-w-48`}><input aria-label={`Item ${index + 1} remarks`} disabled={busy} className={inputCls()} maxLength={255} value={line.remarks} onChange={e => updateLine(index, { remarks: e.target.value })} /></td>
+                  <td className={tdCls}><button type="button" disabled={busy || lines.length === 1} title="Remove item" aria-label={`Remove item ${index + 1}`} className="text-red-600 disabled:opacity-40" onClick={() => setLines(current => current.filter((_, i) => i !== index))}><Trash2 size={16} /></button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="dp-vehicle" className="mb-1 block text-sm font-medium text-gray-700">Vehicle No.</label>
           <input id="dp-vehicle" value={form.vehicle_no} onChange={(e) => set('vehicle_no', e.target.value.toUpperCase())} className={inputCls(errors.vehicle_no)} placeholder="AS01AB1234" />
