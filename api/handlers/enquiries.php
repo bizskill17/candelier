@@ -47,13 +47,22 @@ function enquiry_list(): array {
 
  foreach(['source_name','city','followup_by_id']as$k)if(($_GET[$k]??'')!==''){$w[]="e.$k=:$k";$p[$k]=$_GET[$k];}
  crm_where_search($w,$p,['e.name','e.mobile','e.email','e.city','e.external_id','e.source_data']);
- $counts=crm_view_counts('crm_enquiry_current e',$filters,$w,$p);$w[]=$filters[$view]??$filters['pending'];
- $result=crm_page('SELECT e.* FROM crm_enquiry_current e WHERE '.implode(' AND ',$w).' ORDER BY EXTRACT(YEAR_MONTH FROM COALESCE(e.enquiry_at,e.created_at)) DESC,e.created_at DESC,e.id DESC',$p);
+ $viewFilter = $filters[$view] ?? $filters['pending'];
+ $monthExpr = "DATE_FORMAT(COALESCE(e.enquiry_at,e.created_at), '%Y-%m')";
+ $months = null;
  if (($_GET['month_counts'] ?? '') === '1') {
-  $months = db_all("SELECT DATE_FORMAT(COALESCE(e.enquiry_at,e.created_at), '%Y-%m') AS received_month, COUNT(*) AS row_count
-    FROM crm_enquiry_current e WHERE ".implode(' AND ', $w).' GROUP BY received_month', $p);
-  $result['month_counts'] = (object) array_column($months, 'row_count', 'received_month');
+  $months = db_all("SELECT $monthExpr AS received_month, COUNT(*) AS row_count
+    FROM crm_enquiry_current e WHERE ".implode(' AND ', [...$w, $viewFilter]).' GROUP BY received_month', $p);
  }
+ $month = $_GET['month'] ?? '';
+ if (is_string($month) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $month)) {
+  $w[] = "$monthExpr = :received_month";
+  $p['received_month'] = $month;
+ }
+ $counts = crm_view_counts('crm_enquiry_current e', $filters, $w, $p);
+ $w[] = $viewFilter;
+ $result = crm_page('SELECT e.* FROM crm_enquiry_current e WHERE '.implode(' AND ', $w).' ORDER BY EXTRACT(YEAR_MONTH FROM COALESCE(e.enquiry_at,e.created_at)) DESC,e.created_at DESC,e.id DESC', $p);
+ if ($months !== null) $result['month_counts'] = (object) array_column($months, 'row_count', 'received_month');
  foreach($result['data'] as &$r){$r['source_data']=json_decode($r['source_data'],true);unset($r['source_hash']);}$result['view_counts']=$counts;return $result;
 }
 function enquiry_followup(int $id,array $in): array {
