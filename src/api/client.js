@@ -44,6 +44,13 @@ async function request(method, route, { params, body } = {}) {
     window.dispatchEvent(new Event('ims:signed-out'));
   }
   if (!res.ok) {
+    if (method !== 'GET' && [409, 422].includes(res.status)) {
+      const details = Object.entries(data?.fields || {}).filter(([, value]) => typeof value === 'string')
+        .map(([field, value]) => field.replace(/_/g, ' ') + ' — ' + value);
+      window.dispatchEvent(new CustomEvent('candelier:validation', {
+        detail: details.length ? [data?.error, ...details].filter(Boolean) : [data?.error || 'Check the values and try again.'],
+      }));
+    }
     throw new ApiError(data?.error || `Server error (${res.status}).`, res.status, data?.fields || {});
   }
   // Something was saved, changed or deleted: let the left-menu counts refresh straight away.

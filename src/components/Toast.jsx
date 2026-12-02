@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
+import FormValidation from './FormValidation';
+
 const ToastContext = createContext(() => {});
 
 export function ToastProvider({ children }) {
@@ -15,6 +17,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
+      <FormValidation />
       <div className="pointer-events-none fixed print:hidden bottom-4 right-4 z-[60] flex flex-col gap-2">
         {toasts.map((t) => (
           <div

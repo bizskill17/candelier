@@ -23,7 +23,11 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
   const [lines, setLines] = useState(() => d?.items?.map(line => ({
     ...line, values: Object.fromEntries(line.details.map(field => [field.field_id, field.value])),
   })) || [blankItem()]);
-  const updateLine = (index, update) => setLines(current => current.map((line, i) => i === index ? { ...line, ...update } : line));
+  const updateLine = (index, update) => {
+    setLines(current => current.map((line, i) => i === index ? { ...line, ...update } : line));
+    const label = { name: 'Area', quantity: 'Quantity', remarks: 'Item Remarks' }[Object.keys(update)[0]];
+    if (label) setErrors(current => ({ ...current, [`row ${index + 1} ${label}`]: undefined }));
+  };
   useEffect(() => {
     if (!direct) return;
     itemsApi.fields().then(result => setFields(result.data.filter(field => field.is_active))).catch(error => toast(error.message, 'error'));
@@ -177,12 +181,12 @@ export default function DispatchDialog({ item, label, direct = false, onClose, o
               <tbody>{lines.map((line, index) => (
                 <tr key={index}>
                   <td className={tdCls}>{index + 1}</td>
-                  <td className={`${tdCls} min-w-44`}><input aria-label={`Item ${index + 1} name`} disabled={busy} className={inputCls()} value={line.name} maxLength={150} onChange={e => updateLine(index, { name: e.target.value })} /></td>
-                  <td className={`${tdCls} w-28 min-w-24`}><input aria-label={`Item ${index + 1} quantity`} disabled={busy} className={inputCls()} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, { quantity: e.target.value })} /></td>
+                  <td className={`${tdCls} min-w-44`}><input aria-label={`Item ${index + 1} Area`} disabled={busy} aria-invalid={Boolean(errors[`row ${index + 1} Area`])} className={inputCls(errors[`row ${index + 1} Area`])} value={line.name} maxLength={150} onChange={e => updateLine(index, { name: e.target.value })} />{errors[`row ${index + 1} Area`] && <p className="mt-1 text-xs text-red-700">{errors[`row ${index + 1} Area`]}</p>}</td>
+                  <td className={`${tdCls} w-28 min-w-24`}><input aria-label={`Item ${index + 1} quantity`} disabled={busy} aria-invalid={Boolean(errors[`row ${index + 1} Quantity`])} className={inputCls(errors[`row ${index + 1} Quantity`])} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => updateLine(index, { quantity: e.target.value })} />{errors[`row ${index + 1} Quantity`] && <p className="mt-1 text-xs text-red-700">{errors[`row ${index + 1} Quantity`]}</p>}</td>
                   {[...specifications].map(([id, name]) => <td key={id} className={`${tdCls} min-w-32`}>
                     <input aria-label={`Item ${index + 1} ${name}`} disabled={busy} className={inputCls()} maxLength={150} value={line.values[id] ?? ''} onChange={e => updateLine(index, { values: { ...line.values, [id]: e.target.value } })} />
                   </td>)}
-                  <td className={`${tdCls} min-w-48`}><input aria-label={`Item ${index + 1} remarks`} disabled={busy} className={inputCls()} maxLength={255} value={line.remarks} onChange={e => updateLine(index, { remarks: e.target.value })} /></td>
+                  <td className={`${tdCls} min-w-48`}><input aria-label={`Item ${index + 1} remarks`} disabled={busy} aria-invalid={Boolean(errors[`row ${index + 1} Item Remarks`])} className={inputCls(errors[`row ${index + 1} Item Remarks`])} maxLength={255} value={line.remarks} onChange={e => updateLine(index, { remarks: e.target.value })} />{errors[`row ${index + 1} Item Remarks`] && <p className="mt-1 text-xs text-red-700">{errors[`row ${index + 1} Item Remarks`]}</p>}</td>
                   <td className={tdCls}><button type="button" disabled={busy || lines.length === 1} title="Remove item" aria-label={`Remove item ${index + 1}`} className="text-red-600 disabled:opacity-40" onClick={() => setLines(current => current.filter((_, i) => i !== index))}><Trash2 size={16} /></button></td>
                 </tr>
               ))}</tbody>
