@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {Fragment,useCallback,useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {CircleCheck,Eye} from 'lucide-react';
 import {enquiriesApi} from '../../api/client';
@@ -14,6 +14,14 @@ const details=[['project_type','Project Type'],['approximate_customization__chan
 // Columns are wide enough to read; long text wraps onto more lines instead of being cut off.
 // Values from the ads form ("within_1_month", "₹50,000_to_₹1_lakh") are shown with spaces.
 const tidy = v => (v == null || v === '' ? '' : String(v).replace(/_/g, ' ').replace(/\s+/g, ' ').trim());
+const receivedMonth = enquiry => (enquiry.enquiry_at || enquiry.created_at || '').slice(0, 7);
+const monthFormat = new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function monthLabel(month) {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : monthFormat.format(date);
+}
+
 const enquiryColumns = [
   { label: 'Received', width: 92, value: e => fmtAt(e.enquiry_at || e.created_at), date: true },
   { label: 'Name', width: 140, value: e => e.name, strong: true },
@@ -63,8 +71,14 @@ export default function EnquiriesPage(){
          </thead>
          <tbody>
            {!result.data.length && <tr><td colSpan={enquiryColumns.length + 1} className={enquiryCell}>No enquiries in this view.</td></tr>}
-           {result.data.map(enquiry => (
-             <tr key={enquiry.id} className="group hover:bg-blue-50/50">
+           {result.data.map((enquiry, index) => (
+             <Fragment key={enquiry.id}>
+               {(index === 0 || receivedMonth(enquiry) !== receivedMonth(result.data[index - 1])) && (
+                 <tr><th colSpan={enquiryColumns.length + 1} className="border-b border-blue-200 bg-blue-50 px-2.5 py-2 text-left text-sm font-semibold text-blue-900">
+                   {monthLabel(receivedMonth(enquiry))}
+                 </th></tr>
+               )}
+             <tr className="group hover:bg-blue-50/50">
                {enquiryColumns.map(column => {
                  const value = column.value(enquiry) || '—';
                  return (
@@ -82,6 +96,7 @@ export default function EnquiriesPage(){
                  </div>
                </td>
              </tr>
+             </Fragment>
            ))}
          </tbody>
        </table>
