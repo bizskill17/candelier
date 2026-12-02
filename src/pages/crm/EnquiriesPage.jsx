@@ -46,7 +46,7 @@ export default function EnquiriesPage(){
  const [result,setResult]=useState(null),[view,setView]=useState('pending'),[search,setSearch]=useState(''),[q,setQ]=useState(''),[source,setSource]=useState(''),[city,setCity]=useState(''),[assigned,setAssigned]=useState(''),[page,setPage]=useState(1),[error,setError]=useState(''),[selected,setSelected]=useState(null),[loadingDetail,setLoadingDetail]=useState(false),[qualify,setQualify]=useState(false),[filters,setFilters]=useState({cities:[],sources:[]});
  const look=useCrmLookups();const request=useRef(0);
  useEffect(()=>{const t=setTimeout(()=>{setQ(search);setPage(1);},300);return()=>clearTimeout(t);},[search]);
- const load=useCallback(async()=>{const seq=++request.current;setError('');try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,page});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current)setError(e.message);}},[view,q,source,city,assigned,page]);
+ const load=useCallback(async()=>{const seq=++request.current;setError('');try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current)setError(e.message);}},[view,q,source,city,assigned,page]);
  useEffect(()=>{load();return()=>{request.current++;};},[load]);
  useEffect(()=>{enquiriesApi.filters().then(r=>setFilters(r.data)).catch(()=>{});},[]);
  const open=async (id,update=false)=>{setLoadingDetail(true);setError('');try{const r=await enquiriesApi.get(id);setSelected(r.data);setQualify(update&&!r.data.contact_id&&!r.data.lead_id);}catch(e){setError(e.message);}finally{setLoadingDetail(false);}};
@@ -76,6 +76,9 @@ export default function EnquiriesPage(){
                {(index === 0 || receivedMonth(enquiry) !== receivedMonth(result.data[index - 1])) && (
                  <tr><th colSpan={enquiryColumns.length + 1} className="border-b border-blue-200 bg-blue-50 px-2.5 py-2 text-left text-sm font-semibold text-blue-900">
                    {monthLabel(receivedMonth(enquiry))}
+                   {result.month_counts?.[receivedMonth(enquiry)] != null && (
+                     <span className="ml-2 font-normal">({result.month_counts[receivedMonth(enquiry)]})</span>
+                   )}
                  </th></tr>
                )}
              <tr className="group hover:bg-blue-50/50">
