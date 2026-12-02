@@ -154,6 +154,22 @@ function migrate_material_media(): void
     } finally {db_value('SELECT RELEASE_LOCK(:k)',['k'=>$lock]);}
 }
 
+// Optional colour is stored on the material itself so it can be listed and bulk imported.
+function migrate_material_color(): void
+{
+    $pdo = db(); $version = '20261126_material_color';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=:v', ['v'=>$version])) return;
+    $lock = 'material_color_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!(int) db_value('SELECT GET_LOCK(:k,30)', ['k'=>$lock])) throw new ApiError('Material update in progress. Please retry.', 503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=:v', ['v'=>$version])) return;
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND COLUMN_NAME='color'")) {
+            $pdo->exec('ALTER TABLE materials ADD COLUMN color VARCHAR(100) NULL AFTER name');
+        }
+        $pdo->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(:v,:t)')->execute(['v'=>$version,'t'=>now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(:k)', ['k'=>$lock]); }
+}
+
 function migrate_roles_assignment(): void
 {
     $pdo=db();$version='20261025_roles_order_assignment';
@@ -193,4 +209,55 @@ function migrate_user_views(): void
     } finally {
         db_value('SELECT RELEASE_LOCK(?)', [$lock]);
     }
+}
+
+function migrate_material_identity(): void
+{
+    $version = '20261126_material_identity';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'material_identity_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')),0,20);
+    if (!db_value('SELECT GET_LOCK(?,30)',[$lock])) throw new ApiError('Material update in progress.',503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+        if (db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND INDEX_NAME='uq_material_name'")) db()->exec('ALTER TABLE materials DROP INDEX uq_material_name');
+        db()->exec("UPDATE materials SET color='' WHERE color IS NULL");
+        db()->exec("ALTER TABLE materials MODIFY color VARCHAR(100) NOT NULL DEFAULT ''");
+        db()->exec('ALTER TABLE materials ADD UNIQUE KEY uq_material_color(name,color)');
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)',[$lock]); }
+}
+
+// Size is part of what identifies a material: the same name and colour can exist in several sizes.
+function migrate_material_size(): void
+{
+    $version = '20261201_material_size';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'material_size_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!db_value('SELECT GET_LOCK(?,30)', [$lock])) throw new ApiError('Material update in progress.', 503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND COLUMN_NAME='size'"))
+            db()->exec("ALTER TABLE materials ADD COLUMN size VARCHAR(100) NOT NULL DEFAULT '' AFTER color");
+        if (!db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND INDEX_NAME='uq_material_size'"))
+            db()->exec('ALTER TABLE materials ADD UNIQUE KEY uq_material_size(name,color,size)');
+        if (db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND INDEX_NAME='uq_material_color'"))
+            db()->exec('ALTER TABLE materials DROP INDEX uq_material_color');
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
+}
+
+// Only the Material Code identifies a material: the same name, colour and size may repeat under different codes.
+function migrate_material_code_identity(): void
+{
+    $version = '20261201_material_code_identity';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'material_code_identity_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!db_value('SELECT GET_LOCK(?,30)', [$lock])) throw new ApiError('Material update in progress.', 503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+        foreach (['uq_material_size', 'uq_material_color', 'uq_material_name'] as $index)
+            if (db_value("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='materials' AND INDEX_NAME=?", [$index]))
+                db()->exec("ALTER TABLE materials DROP INDEX $index");
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
 }

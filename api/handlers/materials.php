@@ -10,7 +10,7 @@
 //   GET    variants/catalog              every material with fields + every variant with its values (for suggestions)
 //   GET    variants/stats?ids=1,2&order_item_id=   live In Stock, Booked, Available, Booked (item), Consumed
 
-const UNITS = ['Nos', 'Pcs', 'Set', 'Pair', 'Mtr', 'Ft', 'Kg', 'g', 'Box', 'Roll', 'Coil', 'Ltr'];
+const UNITS = ['Nos', 'Pcs', 'Set', 'Pair', 'Mtr', 'Ft', 'Kg', 'g', 'Box', 'Pkt', 'Roll', 'Coil', 'Ltr'];
 
 function materials_route(string $method, array $parts): void
 {
@@ -42,6 +42,8 @@ function material_cast(array $m): array
     $m['sort_order'] = (int) $m['sort_order'];
     $m['is_active'] = (bool) $m['is_active'];
     $m['fields'] = material_fields($m['id']);
+    $m['size'] = (string) ($m['size'] ?? '');
+    $m['opening_qty'] = (float) db_value('SELECT COALESCE(SUM(o.quantity),0) FROM opening_stock o JOIN material_variants v ON v.id = o.variant_id WHERE v.material_id = :m', ['m' => $m['id']]);
     $m['variant_count'] = (int) db_value('SELECT COUNT(*) FROM material_variants WHERE material_id = :m', ['m' => $m['id']]);
     return $m;
 }
@@ -66,12 +68,22 @@ function material_validate(?int $id, array $in, bool $allowMissingPhoto = false)
     $code = trim((string) ($in['material_code'] ?? ''));
     if ($code === '' || mb_strlen($code) > 50 || preg_match('/[\x00-\x1F\x7F]/', $code)) $errors['material_code'] = 'Enter a material code (up to 50 characters).';
     elseif (db_value('SELECT COUNT(*) FROM materials WHERE material_code=:c AND id<>:id', ['c'=>$code,'id'=>$id??0])) $errors['material_code'] = 'This material code already exists.';
-    $photo = clean_image_path($in['photo_path'] ?? '');
-    if ($photo === false || ($photo && !is_file(upload_root() . '/' . $photo))) $errors['photo_path'] = 'Upload a valid material photo.';
+    $rawPhoto = trim((string) ($in['photo_path'] ?? ''));
+    $remotePhoto = filter_var($rawPhoto, FILTER_VALIDATE_URL) && in_array(strtolower(parse_url($rawPhoto, PHP_URL_SCHEME) ?: ''), ['http', 'https'], true) && !parse_url($rawPhoto, PHP_URL_USER) && mb_strlen($rawPhoto) <= 255;
+    $photo = $remotePhoto ? $rawPhoto : clean_image_path($rawPhoto);
+    if ($photo === false || (!$remotePhoto && $photo && !is_file(upload_root() . '/' . $photo))) $errors['photo_path'] = 'Upload a valid material photo or enter a public image URL (up to 255 characters).';
     elseif (!$photo && !$allowMissingPhoto) $errors['photo_path'] = 'A material photo is required. Upload or take a photo.';
     $name = trim((string) ($in['name'] ?? ''));
     if ($name === '' || mb_strlen($name) > 100) $errors['name'] = 'Enter a material name (up to 100 characters).';
-    elseif (db_value('SELECT COUNT(*) FROM materials WHERE LOWER(name) = LOWER(:n) AND id <> :id', ['n' => $name, 'id' => $id ?? 0])) $errors['name'] = 'A material with this name already exists.';
+    
+    $color = trim((string) ($in['color'] ?? ''));
+    $size = trim((string) ($in['size'] ?? ''));
+    if (mb_strlen($size) > 100 || preg_match('/[\x00-\x1F\x7F]/', $size)) $errors['size'] = 'Size can be up to 100 characters.';
+
+    $opening = $in['opening_qty'] ?? null;
+    if ($opening === '' ) $opening = null;
+    if ($opening !== null && (!is_numeric($opening) || (float) $opening < 0 || (float) $opening > 99999999)) $errors['opening_qty'] = 'Enter an opening quantity of 0 or more.';
+    if (mb_strlen($color) > 100) $errors['color'] = 'Color can be up to 100 characters.';
     $unit = trim((string) ($in['unit'] ?? ''));
     if (!in_array($unit, UNITS, true)) $errors['unit'] = 'Choose a valid unit.';
     $cid = (int) ($in['category_id'] ?? 0);
@@ -79,7 +91,7 @@ function material_validate(?int $id, array $in, bool $allowMissingPhoto = false)
     $same = $id && (int) db_value('SELECT category_id FROM materials WHERE id = :i', ['i' => $id]) === $cid;
     if (!$category || (!$category['is_active'] && !$same)) $errors['category_id'] = 'Choose an active material category.';
     if ($errors) throw new ApiError('Please fix the highlighted fields.', 422, $errors);
-    return ['name' => $name, 'unit' => $unit, 'category_id' => $cid, 'material_code' => $code, 'photo_path' => $photo];
+    return ['opening_qty' => $opening === null ? null : round((float) $opening, 3), 'name' => $name, 'color' => $color, 'size' => $size, 'unit' => $unit, 'category_id' => $cid, 'material_code' => $code, 'photo_path' => $photo];
 }
 
 function material_save(?int $id, array $in, bool $allowMissingPhoto = false): array
@@ -87,18 +99,20 @@ function material_save(?int $id, array $in, bool $allowMissingPhoto = false): ar
     if($id)require_admin();else require_roles(['Admin','Store']);
     if ($id) material_find($id);
     $data = material_validate($id, $in, $allowMissingPhoto);
+    $opening = $data['opening_qty']; unset($data['opening_qty']);
     $pdo = db();
     $own = !$pdo->inTransaction();
     if ($own) $pdo->beginTransaction();
     try {
         if ($id) {
-            $pdo->prepare('UPDATE materials SET name = :name, unit = :unit, category_id = :category_id, material_code = :material_code, photo_path = :photo_path, updated_at = :t WHERE id = :id')->execute($data + ['t' => now(), 'id' => $id]);
+            $pdo->prepare('UPDATE materials SET name = :name, color = :color, size = :size, unit = :unit, category_id = :category_id, material_code = :material_code, photo_path = :photo_path, updated_at = :t WHERE id = :id')->execute($data + ['t' => now(), 'id' => $id]);
         } else {
             $sort = (int) db_value('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM materials');
-            $pdo->prepare('INSERT INTO materials (name, unit, category_id, material_code, photo_path, sort_order, is_active, created_at, updated_at) VALUES (:name, :unit, :category_id, :material_code, :photo_path, :s, 1, :t, :t2)')->execute($data + ['s' => $sort, 't' => now(), 't2' => now()]);
+            $pdo->prepare('INSERT INTO materials (name, color, size, unit, category_id, material_code, photo_path, sort_order, is_active, created_at, updated_at) VALUES (:name, :color, :size, :unit, :category_id, :material_code, :photo_path, :s, 1, :t, :t2)')->execute($data + ['s' => $sort, 't' => now(), 't2' => now()]);
             $id = (int) $pdo->lastInsertId();
         }
-        variant_resolve($id, []);
+        $variant = variant_resolve($id, []);
+        if ($opening !== null) material_set_opening($id, (int) $variant, $opening);
         if ($own) $pdo->commit();
     } catch (Throwable $e) {
         if ($own && $pdo->inTransaction()) $pdo->rollBack();
@@ -107,7 +121,53 @@ function material_save(?int $id, array $in, bool $allowMissingPhoto = false): ar
     return ['data' => material_find($id), 'message' => 'Material saved.'];
 }
 
+// Opening quantity of a material: one opening_stock row on its plain variant, posted to the stock ledger.
+function material_set_opening(int $materialId, int $variantId, float $qty): void
+{
+    $rows = db_all('SELECT o.id, o.variant_id, o.quantity, o.entry_date FROM opening_stock o JOIN material_variants v ON v.id = o.variant_id WHERE v.material_id = :m ORDER BY o.id', ['m' => $materialId]);
+    $current = round(array_sum(array_map(fn ($r) => (float) $r['quantity'], $rows)), 3);
+    if ($current === round($qty, 3)) return;
+    // The new figure replaces every opening row of this material; stock already used must stay covered.
+    foreach (array_unique(array_merge([$variantId], array_map(fn ($r) => (int) $r['variant_id'], $rows))) as $vid) {
+        $other = (float) db_value("SELECT COALESCE(SUM(quantity),0) FROM stock_moves WHERE variant_id = :v AND ref_type <> 'opening'", ['v' => $vid]);
+        if (round($other + ($vid === $variantId ? $qty : 0), 3) < 0)
+            throw new ApiError('Please fix the highlighted fields.', 422, ['opening_qty' => fmt_qty(-$other) . " have already been used, so the opening quantity can't be less than that."]);
+    }
+    $keep = null;
+    foreach ($rows as $r) {
+        if ($qty > 0 && $keep === null && (int) $r['variant_id'] === $variantId) { $keep = $r; continue; }
+        stock_clear('opening', (int) $r['id']);
+        db()->prepare('DELETE FROM opening_stock WHERE id = :id')->execute(['id' => $r['id']]);
+    }
+    if ($qty <= 0) return;
+    if ($keep) {
+        db()->prepare('UPDATE opening_stock SET quantity = :q, updated_at = :u WHERE id = :id')->execute(['q' => $qty, 'u' => now(), 'id' => $keep['id']]);
+        $oid = (int) $keep['id']; $date = $keep['entry_date'];
+    } else {
+        $date = date('Y-m-d');
+        db()->prepare('INSERT INTO opening_stock (entry_date, variant_id, quantity, remarks, created_by, created_at, updated_at) VALUES (:d, :v, :q, NULL, :b, :c, :u)')
+            ->execute(['d' => $date, 'v' => $variantId, 'q' => $qty, 'b' => current_user()['id'] ?? null, 'c' => now(), 'u' => now()]);
+        $oid = (int) db()->lastInsertId();
+    }
+    stock_post('opening', $oid, 'OPENING', $date, [[$variantId, $qty]]);
+}
+
 function material_bulk(array $in): array
+{
+    require_roles(['Admin', 'Store']);
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $result = material_bulk_rows($in);
+        $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function material_bulk_rows(array $in): array
 {
     $rows = $in['rows'] ?? [];
     if (!is_array($rows) || !$rows || count($rows) > 500) throw new ApiError('Upload between 1 and 500 material rows.', 422);
@@ -117,21 +177,33 @@ function material_bulk(array $in): array
         $category = trim((string) ($row['category'] ?? ''));
         $cid = db_value('SELECT id FROM material_categories WHERE LOWER(name) = LOWER(:n) AND is_active = 1', ['n' => $category]);
         try {
-            $data = material_validate(null, ['category_id' => $cid, 'name' => $row['name'] ?? '', 'unit' => $row['unit'] ?? '', 'material_code' => $row['material_code'] ?? ''], true);
-            $key = mb_strtolower($data['name']);
-            if (isset($seen[$key])) $errors['Row ' . ($i + 2)] = 'Duplicate material in upload.';
+            if ($category === '' || mb_strlen($category) > 100) throw new ApiError('Enter a category name up to 100 characters.', 422);
+            if (!$cid) {
+                $existing = db_value('SELECT id FROM material_categories WHERE LOWER(name)=LOWER(?)', [$category]);
+                if ($existing) throw new ApiError('This category is inactive. Activate it before importing.', 422);
+                db()->prepare('INSERT INTO material_categories(code,name,is_active,created_at,updated_at) VALUES(?,?,1,?,?)')->execute(['MC-' . bin2hex(random_bytes(8)), $category, now(), now()]);
+                $cid = (int) db()->lastInsertId();
+            }
+            $data = material_validate(null, ['category_id' => $cid, 'name' => $row['name'] ?? '', 'color' => $row['color'] ?? '', 'size' => $row['size'] ?? '', 'opening_qty' => $row['opening_qty'] ?? null, 'photo_path' => $row['photo_path'] ?? '', 'unit' => $row['unit'] ?? '', 'material_code' => $row['material_code'] ?? ''], true);
             $codeKey = mb_strtolower($data['material_code']);
             if (isset($codes[$codeKey])) $errors['Row ' . ($i + 2)] = 'Duplicate material code in upload.';
-            $codes[$codeKey] = true; $seen[$key] = true; $clean[] = $data;
+            $codes[$codeKey] = true; $clean[] = $data;
         } catch (ApiError $e) {
             $errors['Row ' . ($i + 2)] = implode(' ', $e->fields ?: [$e->getMessage()]);
         }
     }
     if ($errors) throw new ApiError('No materials imported. Correct the listed rows.', 422, $errors);
-    $pdo = db(); $pdo->beginTransaction();
+    $pdo = db();
     try {
-        foreach ($clean as $data) material_save(null, $data, true);
-        $pdo->commit();
+        foreach ($clean as $index => $data) {
+            $photo = $data['photo_path'] ?? '';
+            if (preg_match('#^https?://drive\\.google\\.com/#i', $photo)) {
+                try { $data['photo_path'] = material_copy_drive_photo($photo); }
+                catch (Throwable $e) { throw new ApiError('No materials imported. Photo download failed.', 422, ['Row ' . ($index + 2) => $e->getMessage()]); }
+            }
+            material_save(null, $data, true);
+        }
+
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
@@ -182,7 +254,7 @@ function variants_route(string $method, array $parts): void
 function variant_catalog(): array
 {
     $materials = array_map(fn ($m) => [
-        'id' => (int) $m['id'], 'name' => $m['name'], 'unit' => $m['unit'], 'sort_order' => (int) $m['sort_order'],
+        'id' => (int) $m['id'], 'name' => $m['name'], 'color' => $m['color'], 'size' => (string) ($m['size'] ?? ''), 'unit' => $m['unit'], 'sort_order' => (int) $m['sort_order'],
         'category_id' => (int) $m['category_id'], 'material_code' => $m['material_code'], 'photo_path' => $m['photo_path'],
         'is_active' => (bool) $m['is_active'], 'fields' => material_fields((int) $m['id']),
     ], db_all('SELECT * FROM materials ORDER BY sort_order, name'));
@@ -195,4 +267,60 @@ function variant_catalog(): array
     }
     unset($v);
     return ['data' => ['materials' => $materials, 'variants' => $variants, 'categories' => db_all('SELECT id, name, is_active FROM material_categories ORDER BY name')]];
+}
+
+function material_copy_drive_photo(string $url): string
+{
+    if (!function_exists('curl_init')) throw new ApiError('Server image download support is unavailable.',422);
+    $id = '';
+    if (preg_match('#/file/d/([a-zA-Z0-9_-]+)#', $url, $match)) $id = $match[1];
+    else { parse_str(parse_url($url, PHP_URL_QUERY) ?: '', $query); $id = (string) ($query['id'] ?? ''); }
+    if (!preg_match('/^[a-zA-Z0-9_-]+$/', $id)) throw new ApiError('Invalid Drive photo link.',422);
+    $next = 'https://drive.google.com/thumbnail?id=' . rawurlencode($id) . '&sz=w1600';
+    $bytes = '';
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $host = strtolower((string) parse_url($next, PHP_URL_HOST));
+        if (parse_url($next, PHP_URL_SCHEME) !== 'https' || !($host === 'drive.google.com' || $host === 'drive.usercontent.google.com' || str_ends_with($host, '.usercontent.google.com') || $host === 'googleusercontent.com' || str_ends_with($host, '.googleusercontent.com') || preg_match('/^lh[0-9]+\\.google\\.com$/D', $host))) throw new ApiError('Unsupported photo redirect.',422);
+        $ip = gethostbyname($host);
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) throw new ApiError('Photo host could not be resolved safely.',422);
+        $bytes = ''; $location = '';
+        $ch = curl_init($next);
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 25,
+            CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_RESOLVE => [$host . ':443:' . $ip],
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$location) {
+                if (stripos($line, 'Location:') === 0) $location = trim(substr($line, 9));
+                return strlen($line);
+            },
+            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$bytes) {
+                if (strlen($bytes) + strlen($chunk) > 5 * 1024 * 1024) return 0;
+                $bytes .= $chunk; return strlen($chunk);
+            },
+        ]);
+        $ok = curl_exec($ch); $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+        if ($ok === false) throw new ApiError('Photo download failed or exceeded 5 MB.',422);
+        if ($status >= 300 && $status < 400 && $location !== '') {
+            if (str_starts_with($location, '//')) $location = 'https:' . $location;
+            elseif (str_starts_with($location, '/')) $location = 'https://' . $host . $location;
+            elseif (!parse_url($location, PHP_URL_SCHEME)) {
+                $path = (string) parse_url($next, PHP_URL_PATH);
+                $location = 'https://' . $host . substr($path, 0, strrpos($path, '/') + 1) . $location;
+            }
+            if (strtolower((string) parse_url($location, PHP_URL_HOST)) === 'accounts.google.com') throw new ApiError('Drive photo requires sign-in. Set General access to Anyone with the link.',422);
+            if (parse_url($location, PHP_URL_USER) || parse_url($location, PHP_URL_PASS) || (parse_url($location, PHP_URL_PORT) && parse_url($location, PHP_URL_PORT) !== 443)) throw new ApiError('Unsupported photo redirect.',422);
+            $next = $location; continue;
+        }
+        if ($status !== 200) throw new ApiError('Drive photo is inaccessible. Allow anyone with the link to view it.',422);
+        $info = @getimagesizefromstring($bytes);
+        $ext = ['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'][$info['mime'] ?? ''] ?? null;
+        if (!$ext) throw new ApiError('The Drive link did not return a supported image.',422);
+        $relative = UPLOAD_DIR . '/' . date('Y/m') . '/' . bin2hex(random_bytes(16)) . '.' . $ext;
+        $folder = dirname(upload_root() . '/' . $relative);
+        if (!is_dir($folder) && !mkdir($folder,0755,true) && !is_dir($folder)) throw new ApiError('Photo folder is not writable.',422);
+        if (file_put_contents(upload_root() . '/' . $relative,$bytes,LOCK_EX) === false) throw new ApiError('Could not save the photo.',422);
+        return $relative;
+    }
+    throw new ApiError('Drive returned too many photo redirects.',422);
 }

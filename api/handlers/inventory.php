@@ -27,11 +27,11 @@ function inventory_rows(?int $materialId = null, string $q = ''): array
     if ($materialId) { $where[] = 'v.material_id = :m'; $params['m'] = $materialId; }
     if ($q !== '') { $where[] = '(v.spec_text LIKE :q1 OR m.name LIKE :q2 OR m.material_code LIKE :q3)'; $params += ['q1' => "%$q%", 'q2' => "%$q%", 'q3' => "%$q%"]; }
     $rows = db_all(
-        "SELECT v.id, v.material_id, v.spec_text, v.reorder_level, m.name AS material_name, m.material_code, m.unit, m.sort_order,
+        "SELECT v.id, v.material_id, v.spec_text, v.reorder_level, m.name AS material_name, m.color, m.material_code, m.unit, m.sort_order,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'opening' THEN s.quantity END), 0) AS opening,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'receipt' THEN s.quantity END), 0) AS purchased,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'receipt' AND r.receipt_type = 'Sample' THEN s.quantity END), 0) AS samples,
-                COALESCE(-SUM(CASE WHEN s.ref_type = 'issue' THEN s.quantity END), 0) AS issued,
+                COALESCE(-SUM(CASE WHEN s.ref_type IN ('issue','sample_out') THEN s.quantity END), 0) AS issued,
                 COALESCE(-SUM(CASE WHEN s.ref_type = 'damage' THEN s.quantity END), 0) AS damaged,
                 COALESCE(SUM(CASE WHEN s.ref_type = 'adjustment' THEN s.quantity END), 0) AS adjusted,
                 COALESCE(SUM(s.quantity), 0) AS in_stock,
@@ -40,7 +40,7 @@ function inventory_rows(?int $materialId = null, string $q = ''): array
            LEFT JOIN stock_moves s ON s.variant_id = v.id
            LEFT JOIN material_receipts r ON s.ref_type = 'receipt' AND r.id = s.ref_id
           WHERE " . implode(' AND ', $where) . '
-          GROUP BY v.id, v.material_id, v.spec_text, v.reorder_level, m.name, m.material_code, m.unit, m.sort_order
+          GROUP BY v.id, v.material_id, v.spec_text, v.reorder_level, m.name, m.color, m.material_code, m.unit, m.sort_order
           ORDER BY m.sort_order, m.name, v.spec_text',
         $params
     );
@@ -81,7 +81,7 @@ function inventory_list(): array
 function inventory_detail(int $vid): array
 {
     require_roles(['Admin','Store']);
-    $v = db_one('SELECT v.id, v.material_id, v.spec_text, v.reorder_level, m.name AS material_name, m.unit FROM material_variants v JOIN materials m ON m.id = v.material_id WHERE v.id = :id', ['id' => $vid]);
+    $v = db_one('SELECT v.id, v.material_id, v.spec_text, v.reorder_level, m.name AS material_name, m.color, m.unit FROM material_variants v JOIN materials m ON m.id = v.material_id WHERE v.id = :id', ['id' => $vid]);
     if (!$v) throw new ApiError('Material not found.', 404);
     $moves = db_all('SELECT * FROM stock_moves WHERE variant_id = :v ORDER BY move_date, id', ['v' => $vid]);
     $bal = 0.0;
@@ -114,6 +114,8 @@ function move_party(string $type, int $id): ?string
         case 'receipt':
             $r = db_one('SELECT h.receipt_type, s.name FROM material_receipts h JOIN suppliers s ON s.id = h.supplier_id WHERE h.id = :id', ['id' => $id]);
             return $r ? "{$r['name']} ({$r['receipt_type']})" : null;
+        case 'sample_out':
+            return db_value('SELECT c.name FROM sample_out_docs h JOIN contacts c ON c.id=h.issued_to WHERE h.id=?',[$id]) ?: null;
         case 'issue':
             $iid = db_value('SELECT order_item_id FROM material_issues WHERE id = :id', ['id' => $id]);
             return $iid ? item_find((int) $iid)['label'] : null;
