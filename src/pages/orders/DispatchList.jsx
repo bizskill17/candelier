@@ -1,5 +1,5 @@
 import Pagination, { usePagination } from '../../components/Pagination';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, RefreshCw, Pencil, Trash2 } from 'lucide-react';
 import { ordersApi } from '../../api/client';
 import DateInput from '../../components/DateInput';
@@ -29,9 +29,11 @@ export default function DispatchList() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   useEffect(() => { const t = setTimeout(() => setQ(search), 300); return () => clearTimeout(t); }, [search]);
+  const latestLoad = useRef(0);
   const load = useCallback(async () => {
+    const current = ++latestLoad.current;
     setLoading(true); setLoadError('');
-    try { const r = await ordersApi.dispatches({ q, from, to, type }); setRows(r.data); } catch (e) { setLoadError(e.message); } finally { setLoading(false); }
+    try { const r = await ordersApi.dispatches({ q, from, to, type }); if (current === latestLoad.current) setRows(r.data); } catch (e) { if (current === latestLoad.current) setLoadError(e.message); } finally { if (current === latestLoad.current) setLoading(false); }
   }, [q, from, to, type]);
   useEffect(() => { load(); }, [load]);
   const pagination = usePagination(rows, JSON.stringify([q, from, to, type]));
