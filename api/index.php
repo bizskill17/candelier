@@ -59,6 +59,7 @@ try {
     migrate_whatsapp();
     migrate_enquiries();
     migrate_operations();
+    migrate_direct_material_issues();
     migrate_job_work();
     migrate_enquiry_sheet();
     if ($area === 'enquiry-sync') {

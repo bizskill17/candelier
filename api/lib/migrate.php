@@ -261,3 +261,21 @@ function migrate_material_code_identity(): void
         db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
     } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
 }
+
+function migrate_direct_material_issues(): void
+{
+    $version = 'direct_material_issues_v1';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'direct_issue_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!db_value('SELECT GET_LOCK(?,30)', [$lock])) throw new ApiError('Material issue update in progress.', 503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+        $columns = array_column(db_all('SHOW COLUMNS FROM material_issues'), null, 'Field');
+        $changes = [];
+        if ($columns['order_item_id']['Null'] !== 'YES') $changes[] = 'MODIFY order_item_id INT UNSIGNED NULL';
+        if (!isset($columns['issued_by'])) $changes[] = 'ADD issued_by VARCHAR(150) NULL';
+        if (!isset($columns['request_key'])) $changes[] = 'ADD request_key CHAR(36) NULL UNIQUE';
+        if ($changes) db()->exec('ALTER TABLE material_issues ' . implode(', ', $changes));
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
+}
