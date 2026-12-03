@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { CircleCheck, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { inventoryApi, jobWorkApi, ordersApi } from '../../api/client';
@@ -147,7 +147,9 @@ function JobWorkList({ pending }) {
     <ErrorText error={error} />
     <div className={tableWrap}><div className="overflow-x-auto"><table className="w-full min-w-[1450px] text-sm"><thead className={theadCls}><tr>
       {['Job Work No.', 'Date', 'Issued To', 'Issued By', 'Category', 'Material', 'Photo', 'Quantity Out', 'Returned', 'Pending', 'Unit', 'Status', 'Action'].map(h => <th className={thCls} key={h}>{h}</th>)}
-    </tr></thead><tbody>{loading ? <tr><td colSpan={13} className="p-6 text-center" role="status">Loading…</td></tr> : data.data.length ? data.data.map(r => <tr key={r.id}>
+    </tr></thead><tbody>{loading ? <tr><td colSpan={13} className="p-6 text-center" role="status">Loading…</td></tr> : data.data.length ? data.data.map((r, index) => <Fragment key={r.id}>
+      {pending && (index === 0 || r.issued_to.trim().toLowerCase() !== data.data[index-1].issued_to.trim().toLowerCase()) && <tr className="bg-blue-50"><th colSpan={13} className="py-2 text-left text-blue-900"><span className="sticky left-0 px-3">Issued To · {r.issued_to}</span></th></tr>}
+      <tr>
       <td className={tdCls}>{r.job_work_no}</td><td className={tdCls}>{fmtDate(r.issue_date)}</td><td className={tdCls}>{r.issued_to}</td><td className={tdCls}>{r.issued_by_name}</td><td className={tdCls}>{r.category_name}</td>
       <td className={`${tdCls} min-w-[300px]`}>{label(r)}</td><td className={tdCls}><PhotoThumb path={r.photo_path} title={label(r)} /></td>
       <td className={tdCls}>{fmtQty(r.quantity)}</td><td className={tdCls}>{fmtQty(r.returned_qty)}</td><td className={tdCls}>{fmtQty(r.pending_qty)}</td><td className={tdCls}>{r.unit}</td>
@@ -157,7 +159,7 @@ function JobWorkList({ pending }) {
         {r.pending_qty > 0 && <button disabled={busy} type="button" title="Update received return" aria-label={`Receive return for ${r.job_work_no}`} className="text-brand-600" onClick={() => open(r.doc_id, 'return')}><CircleCheck size={17} /></button>}
         {isAdmin && <><button disabled={busy} type="button" title="Edit" aria-label={`Edit ${r.job_work_no}`} onClick={() => open(r.doc_id, 'edit')}><Pencil size={17} /></button><button disabled={busy} type="button" title="Delete" aria-label={`Delete ${r.job_work_no}`} className="text-red-600" onClick={() => setDeleting(r)}><Trash2 size={17} /></button></>}
       </div></td>
-    </tr>) : <tr><td colSpan={13} className="p-6 text-center text-gray-500">{pending ? 'No materials pending return.' : 'No job work records.'}</td></tr>}</tbody></table></div>
+    </tr></Fragment>) : <tr><td colSpan={13} className="p-6 text-center text-gray-500">{pending ? 'No materials pending return.' : 'No job work records.'}</td></tr>}</tbody></table></div>
       <Pagination page={data.page} pages={data.pages} total={data.total} setPage={setPage} />
     </div>
     {dialog && <JobWorkDialog {...dialog} onClose={() => setDialog(null)} onSaved={saved} />}
