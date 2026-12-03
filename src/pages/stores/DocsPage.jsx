@@ -396,7 +396,7 @@ function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = fals
               </Field>
             </>
           )}
-          {type !== 'material-in' && <Field label={direct ? "Purpose / Remarks" : "Notes"} htmlFor="d-notes" error={errors.notes} className={type === 'damage' ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-4'}>
+          {type !== 'material-in' && !direct && <Field label="Notes" htmlFor="d-notes" error={errors.notes} className={type === 'damage' ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-4'}>
             <textarea id="d-notes" rows={1} value={header.notes} onChange={(e) => setH('notes', e.target.value)} disabled={readOnly} className={inputCls(errors.notes)} />
           </Field>}
         </div>
