@@ -1,12 +1,13 @@
 import {useState} from 'react';
 import {MaterialForm} from '../pages/materials/MaterialsPage';
+import MaterialImageSearch from '../pages/materials/MaterialImageSearch';
 import MasterForm from './MasterForm';
 import {masters} from '../config/masters';
 import Modal from './Modal';
 import MaterialPhoto from './MaterialPhoto';
 import {PhotoThumb} from './Photo';
 import {materialPhotoApi} from '../api/client';
-import { Plus, Trash2, Copy } from 'lucide-react';
+import { Image as ImageIcon, Plus, Trash2, Copy } from 'lucide-react';
 import SearchSelect from './SearchSelect';
 import AutoTextarea from './AutoTextarea';
 import DateInput from './DateInput';
@@ -24,6 +25,7 @@ export const DAMAGE_REASONS = ['Broken', 'Defective', 'Lost', 'Other'];
 //   infoColumns: [{ label, render: (line) => node }]  read-only columns before Quantity
 export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], defaultInventoryType='Normal', renderRowActions, singleLine = false }) {
   const cat = useCatalog();
+  const [imageSearch, setImageSearch] = useState(null);
   const [adding,setAdding]=useState(null),[photo,setPhoto]=useState(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState('');
   const savePhoto=async()=>{setPhotoBusy(true);setPhotoError('');try{await materialPhotoApi(photo.id,photo.path);await cat.refresh();setPhoto(null);}catch(e){setPhotoError(e.message);}finally{setPhotoBusy(false);}};
   const filled = lines.filter((l) => l.material_id).length;
@@ -84,6 +86,15 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
                   </td>
                   <td className={td}>
                     <div className="flex items-start gap-1"><div className="min-w-0 flex-1">{readOnly ? <div className="px-1 py-1.5 font-medium text-gray-900">{materialLabel(m?.name || l.material_name, m?.material_code || l.material_code)}</div> : <SearchSelect id={`line-${idx}-material`} options={matOptions} value={l.material_id} onChange={(v) => setLine(idx, { category_id: categoryId, material_id: v, values: {} })} error={err(idx, 'material_id')} disabled={!cat.loaded || !categoryId} placeholder="Select material" />}</div>{receipt&&!readOnly&&<button type="button" aria-label={`Add material, line ${idx+1}`} onClick={()=>setAdding({type:'material',idx,category_id:categoryId})} className="shrink-0 rounded border px-2 py-1 text-brand-600">+</button>}</div>
+                    {receipt && !readOnly && <button type="button" disabled={!cat.loaded}
+                      className="mt-1 inline-flex items-center gap-1 text-xs text-brand-600"
+                      aria-label={`Search by image, line ${idx + 1}`}
+                      onClick={() => setImageSearch({
+                        idx,
+                        category: cat.categories.find(c => String(c.id) === String(categoryId))?.name || '',
+                        rows: eligible.filter(row => Number(row.is_active) || String(row.id) === String(l.material_id))
+                          .map(row => ({ ...row, category_name: cat.categories.find(c => String(c.id) === String(row.category_id))?.name })),
+                      })}><ImageIcon size={14} />Search by Image</button>}
                     {err(idx, 'material_id') && <p className="mt-1 text-xs text-red-600">{err(idx, 'material_id')}</p>}
                   </td>
                   {receipt&&<><td className={td}>{m?.photo_path&&<PhotoThumb path={m.photo_path} title={m.name}/>} {!readOnly&&m&&<button type="button" aria-label={`Update material photo, line ${idx+1}`} onClick={()=>{setPhotoError('');setPhoto({id:m.id,name:m.name,path:m.photo_path||''});}} className="mt-1 block text-xs text-brand-700">Update Photo</button>}</td><td className={td}><SearchSelect aria-label={`Order by, line ${idx+1}`} options={users.filter(u=>u.is_active||String(u.id)===String(l.order_by_id)).map(u=>({value:u.id,label:u.name}))} value={l.order_by_id||''} onChange={v=>setLine(idx,{order_by_id:v})} disabled={readOnly} placeholder="Select user" clearable/></td></>}
@@ -133,6 +144,11 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
         </div>
       )}
     </section>
+    {imageSearch && <MaterialImageSearch rows={imageSearch.rows} initialCategory={imageSearch.category}
+      onClose={() => setImageSearch(null)} onOpen={material => {
+        setLine(imageSearch.idx, { category_id: material.category_id, material_id: material.id, values: {} });
+        setImageSearch(null);
+      }} />}
     {adding?.type==='category'&&<MasterForm entity="material_categories" def={masters.material_categories} onClose={()=>setAdding(null)} onSaved={async row=>{await cat.refresh();setLine(adding.idx,{category_id:row.id,material_id:'',values:{}});setAdding(null);}}/>}
     {adding?.type==='material'&&<MaterialForm material={{category_id:adding.category_id}} readOnly={false} onClose={()=>setAdding(null)} onSaved={async row=>{await cat.refresh();setLine(adding.idx,{category_id:row.category_id,material_id:row.id,values:{}});setAdding(null);}}/>}
     {photo&&<Modal open title={`Update Material Photo · ${photo.name}`} onClose={()=>!photoBusy&&setPhoto(null)} footer={<><button type="button" disabled={photoBusy} onClick={()=>setPhoto(null)} className="btn-dismiss px-3 py-2">Cancel</button><button type="button" disabled={photoBusy||!photo.path} onClick={savePhoto} className="rounded bg-brand-600 px-4 py-2 text-white">{photoBusy?'Saving…':'Update Material Photo'}</button></>}><MaterialPhoto value={photo.path} onChange={path=>setPhoto(x=>({...x,path}))} onBusyChange={setPhotoBusy}/><p className="mt-3 text-sm">This will replace the current photo in the Material master.</p>{photoError&&<p role="alert" className="text-red-600">{photoError}</p>}</Modal>}
