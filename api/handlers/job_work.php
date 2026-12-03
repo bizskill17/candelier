@@ -117,13 +117,15 @@ function job_work_detail(int $id): array {
 }
 function job_work_list(): array {
     $where=[]; $params=[];
-    if (($_GET['view'] ?? '')==='pending') $where[]='l.quantity>COALESCE(r.returned_qty,0)';
+    $pending = ($_GET['view'] ?? '') === 'pending';
+    $recipientSort = $pending ? 'LOWER(TRIM(h.issued_to)), ' : '';
+    if ($pending) $where[]='l.quantity>COALESCE(r.returned_qty,0)';
     crm_where_search($where,$params,['h.issued_to','h.job_work_no','m.name','m.color','m.material_code','c.name','u.name']);
     foreach (['from'=>'>=','to'=>'<='] as $key=>$op) if (!empty($_GET[$key])) { $where[]="h.issue_date $op :$key"; $params[$key]=job_work_date($_GET[$key]); }
     $r=crm_page("SELECT l.id,l.doc_id,l.variant_id,h.job_work_no,h.issue_date,h.issued_to,u.name issued_by_name,m.name material_name,m.material_code,m.color,m.size,m.unit,m.photo_path,c.name category_name,l.quantity,COALESCE(r.returned_qty,0) returned_qty
         FROM job_work_lines l JOIN job_work_docs h ON h.id=l.doc_id JOIN users u ON u.id=h.issued_by
         JOIN material_variants v ON v.id=l.variant_id JOIN materials m ON m.id=v.material_id JOIN material_categories c ON c.id=m.category_id
-        LEFT JOIN (SELECT line_id,SUM(quantity) returned_qty FROM job_work_return_lines GROUP BY line_id) r ON r.line_id=l.id" . ($where?' WHERE '.implode(' AND ',$where):'') . ' ORDER BY h.issue_date DESC,h.id DESC,l.id',$params);
+        LEFT JOIN (SELECT line_id,SUM(quantity) returned_qty FROM job_work_return_lines GROUP BY line_id) r ON r.line_id=l.id" . ($where?' WHERE '.implode(' AND ',$where):'') . ' ORDER BY ' . $recipientSort . 'h.issue_date DESC,h.id DESC,l.id',$params);
     $r['data']=array_map('job_work_cast_line',$r['data']);
     return $r;
 }
