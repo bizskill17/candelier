@@ -23,7 +23,7 @@ export const DAMAGE_REASONS = ['Broken', 'Defective', 'Lost', 'Other'];
 
 // Lines of material + specification + quantity, used by Opening Stock, Material In, Material Issue and Damage.
 //   infoColumns: [{ label, render: (line) => node }]  read-only columns before Quantity
-export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], defaultInventoryType='Normal', renderRowActions, singleLine = false, showPhoto = false }) {
+export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], defaultInventoryType='Normal', renderRowActions, singleLine = false, imageLookup = false, showPhoto = false }) {
   const cat = useCatalog();
   const [imageSearch, setImageSearch] = useState(null);
   const [adding,setAdding]=useState(null),[photo,setPhoto]=useState(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState('');
@@ -86,7 +86,7 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
                   </td>
                   <td className={td}>
                     <div className="flex items-start gap-1"><div className="min-w-0 flex-1">{readOnly ? <div className="px-1 py-1.5 font-medium text-gray-900">{materialLabel(m?.name || l.material_name, m?.material_code || l.material_code, m?.color || l.color, m?.size || l.size)}</div> : <SearchSelect id={`line-${idx}-material`} options={matOptions} value={l.material_id} onChange={(v) => setLine(idx, { category_id: categoryId, material_id: v, values: {} })} error={err(idx, 'material_id')} disabled={!cat.loaded || !categoryId} placeholder="Select material" />}</div>{receipt&&!readOnly&&<button type="button" aria-label={`Add material, line ${idx+1}`} onClick={()=>setAdding({type:'material',idx,category_id:categoryId})} className="shrink-0 rounded border px-2 py-1 text-brand-600">+</button>}</div>
-                    {receipt && !readOnly && <button type="button" disabled={!cat.loaded}
+                    {(receipt || imageLookup) && !readOnly && <button type="button" disabled={!cat.loaded}
                       className="mt-1 inline-flex items-center gap-1 text-xs text-brand-600"
                       aria-label={`Search by image, line ${idx + 1}`}
                       onClick={() => setImageSearch({

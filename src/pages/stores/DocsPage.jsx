@@ -5,7 +5,7 @@ import { ItemDetailLines } from '../../lib/items';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, ChevronLeft, ChevronRight, ChevronDown, RefreshCw, Pencil, Trash2 } from 'lucide-react';
-import { api, docsApi, ordersApi } from '../../api/client';
+import { api, docsApi, inventoryApi, ordersApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { useCatalog } from '../../lib/catalog';
@@ -23,7 +23,7 @@ import { docConfig } from './docConfig';
 export default function DocsPage({ type }) {
   const { pathname } = useLocation();
   const parts = pathname.replace(new RegExp(`^/${type}/?`), '').split('/').filter(Boolean);
-  if (parts[0] === 'new') return <DocForm key={`new-${parts.join('-')}`} type={type} sampleReceipt={type === 'material-in' && parts[1] === 'sample'} presetItem={parts[1] === 'item' ? Number(parts[2]) : null} />;
+  if (parts[0] === 'new') return <DocForm key={`new-${parts.join('-')}`} type={type} newDirect={type === 'material-issue' && parts[1] === 'direct'} sampleReceipt={type === 'material-in' && parts[1] === 'sample'} presetItem={parts[1] === 'item' ? Number(parts[2]) : null} />;
   if (/^\d+$/.test(parts[0] || '')) return <DocForm key={parts[0]} type={type} id={Number(parts[0])} />;
   return type==='material-in'?<ReceiptItems/>:<DocList type={type} />;
 }
@@ -47,6 +47,7 @@ function DocList({ type }) {
   const [rtype, setRtype] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [area, setArea] = useState('');
+  const [issueType, setIssueType] = useState('');
   const [issueFilters, setIssueFilters] = useState({ customers: [], areas: [] });
   useEffect(() => {
     if (type === 'material-issue') docsApi.issueFilters().then((r) => setIssueFilters(r.data)).catch((e) => setLoadError(e.message));
@@ -61,12 +62,12 @@ function DocList({ type }) {
   const load = useCallback(async () => {
     setLoading(true); setLoadError('');
     try {
-      const r = await docsApi.list(type, { q, from, to, party_id: supplier, receipt_type: rtype, customer_id: customerId, area, page, per_page: PER_PAGE });
+      const r = await docsApi.list(type, { q, from, to, party_id: supplier, receipt_type: rtype, issue_type: issueType, customer_id: customerId, area, page, per_page: PER_PAGE });
       setRows(r.data); setTotal(r.total);
     } catch (e) { setLoadError(e.message); } finally { setLoading(false); }
-  }, [type, q, from, to, supplier, rtype, customerId, area, page]);
+  }, [type, q, from, to, supplier, rtype, issueType, customerId, area, page]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPage(1); }, [q, from, to, supplier, rtype, customerId, area]);
+  useEffect(() => { setPage(1); }, [q, from, to, supplier, rtype, issueType, customerId, area]);
 
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const cols = type === 'material-in' ? 7 : type === 'material-issue' ? 10 : 6;
@@ -78,6 +79,7 @@ function DocList({ type }) {
           <SearchSelect id="filter-type" className="w-full sm:w-40" options={[{ value: '', label: 'Purchase + Sample' }, { value: 'Purchase', label: 'Purchase' }, { value: 'Sample', label: 'Sample' }]} value={rtype} onChange={setRtype} placeholder="Purchase + Sample" clearable />
         </>}
         {type === 'material-issue' && <>
+          <select aria-label="Issue type" className="rounded-lg border px-2" value={issueType} onChange={e => setIssueType(e.target.value)}><option value="">All issues</option><option value="boq">Against BOQ</option><option value="direct">Direct</option></select>
           <SearchSelect id="filter-issue-customer" aria-label="Customer Name" className="w-full sm:w-56" options={[{ value: '', label: 'All customers' }, ...issueFilters.customers.map((c) => ({ value: c.id, label: c.name }))]} value={customerId} onChange={(v) => { setCustomerId(v); setArea(''); }} placeholder="Customer Name" clearable />
           <SearchSelect id="filter-issue-area" aria-label="Area" className="w-full sm:w-44" options={[{ value: '', label: 'All areas' }, ...areaOptions.map((name) => ({ value: name, label: name }))]} value={area} onChange={setArea} placeholder="Area" clearable />
         </>}
@@ -88,6 +90,7 @@ function DocList({ type }) {
             <Search size={16} className="text-gray-400" />
             <input id={`search-${type}`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={cfg.search} className="w-full bg-transparent text-sm focus:outline-none" />
           </label>
+          {canCreateStock && type === 'material-issue' && <button onClick={() => navigate('/material-issue/new/direct')} className="rounded-lg bg-brand-600 px-4 py-2 text-sm text-white">+ Direct Material Issue</button>}
           {canCreateStock && <button onClick={() => navigate(`/${type}/new`)} aria-label={`Add ${cfg.singular}`} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"><Plus size={16} /> Add</button>}
         </div>
       </div>
@@ -117,7 +120,7 @@ function DocList({ type }) {
                       <td className={`${tdCls} whitespace-nowrap font-mono text-xs font-medium text-gray-900`}><span className="inline-flex items-center gap-1.5">{isOpen ? <ChevronDown size={14} className="text-brand-600" /> : <ChevronRight size={14} className="text-gray-400" />}{d[cfg.no]}</span></td>
                       <td className={`${tdCls} whitespace-nowrap tabular-nums`}>{fmtDate(d[cfg.date])}</td>
                       {type === 'material-in' && <><td className={tdCls}><Badge color={d.receipt_type === 'Sample' ? 'violet' : 'blue'}>{d.receipt_type}</Badge></td><td className={`${tdCls} font-medium text-gray-900`}>{d.supplier_name}</td><td className={tdCls}>{d.challan_no || <span className="text-gray-300">—</span>}</td></>}
-                      {type === 'material-issue' && <><td className={`${tdCls} whitespace-nowrap font-mono text-xs`}>{d.order_no || '—'}</td><td className={`${tdCls} break-words`}>{d.customer_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.project_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.area || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemDetailLines details={d.details} empty="—" /></td><td className={tdCls}>{d.issued_to || <span className="text-gray-300">—</span>}</td></>}
+                      {type === 'material-issue' && <><td className={`${tdCls} whitespace-nowrap font-mono text-xs`}>{d.order_no || 'Direct'}</td><td className={`${tdCls} break-words`}>{d.customer_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.project_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.area || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemDetailLines details={d.details} empty="—" /></td><td className={tdCls}>{d.issued_to || <span className="text-gray-300">—</span>}</td></>}
                       {type === 'damage' && <><td className={tdCls}>{d.reported_by || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} text-gray-600`}>{d.notes || <span className="text-gray-300">—</span>}</td></>}
                       <td className={`${tdCls} text-right tabular-nums`}>{d.lines.length}</td>
                       <td className={`${tdCls} text-center`}><button onClick={(e) => { e.stopPropagation(); navigate(`/${type}/${d.id}`); }} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"><Pencil size={13} /> {canEdit ? 'Edit' : 'Open'}</button></td>
@@ -165,15 +168,21 @@ const emptyHeader = (type, presetItem) => ({
   [docConfig[type].date]: today(),
 });
 
-function DocForm({ type, id, presetItem, sampleReceipt = false }) {
+function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = false }) {
   const cfg = docConfig[type];
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const toast = useToast();
   const cat = useCatalog();
-  const { canEdit, canCreateStock } = useAuth();
+  const { user, canEdit, canCreateStock } = useAuth();
   const readOnly = !(canEdit || (!id && canCreateStock));
   const [doc, setDoc] = useState(null);
+  const direct = newDirect || (type === 'material-issue' && doc?.order_item_id === null);
+  const [requestKey] = useState(() => newDirect ? crypto.randomUUID() : '');
+  const [available, setAvailable] = useState({});
+  useEffect(() => {
+    if (direct) inventoryApi.list({ only: 'instock' }).then(r => setAvailable(Object.fromEntries(r.data.map(v => [v.id, v.available])))).catch(e => toast(e.message, 'error'));
+  }, [direct]);
   const [header, setHeader] = useState(() => ({ ...emptyHeader(type, presetItem), receipt_type: sampleReceipt ? 'Sample' : 'Purchase' }));
   const [lines, setLines] = useState(() => [blankStockLine(type === 'damage' ? { reason: 'Broken' } : {})]);
   const [suppliers, setSuppliers] = useState(null);
@@ -227,7 +236,7 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
       Object.keys(h).forEach((k) => { if (d[k] !== undefined && d[k] !== null) h[k] = d[k]; });
       setHeader(h);
       setLines(toStockLines(d.lines.map((l) => ({ material_id: l.material_id, values: l.values, quantity: l.quantity, remarks: l.remarks || '', reason: l.reason,inventory_type:l.inventory_type,project_name:l.project_name||'',order_by_id:l.order_by_id||'' }))));
-      if (type === 'material-issue') {
+      if (type === 'material-issue' && d.order_item_id) {
         ordersApi.openItems(d.order_item_id, true).then((x) => setItems(x.data)).catch(() => {});
         loadPrefill(d.order_item_id, false);
       }
@@ -260,6 +269,10 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
     return m;
   }, [prefill]);
   const infoColumns = [];
+  if (direct) infoColumns.push({ label: 'Available', render: l => {
+    const variant = cat.findVariant(l.material_id, l.values);
+    return variant ? fmtQty(available[variant.id] ?? 0) : '—';
+  } });
   if (type === 'material-issue' && prefill) {
     const p = (l) => { const v = cat.findVariant(l.material_id, l.values); return v ? prefBy[v.id] : null; };
     infoColumns.push({ label: 'Qty Req.', render: (l) => (p(l) ? fmtQty(p(l).qty_required) : '—') });
@@ -271,8 +284,10 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
     e?.preventDefault();
     setSaving(true);
     setFormError('');
-    if (type === 'material-issue' && (!prefill || prefill.blocked)) { setFormError('Finalise the BOQ before issuing materials.'); setSaving(false); return; }
-    const body = { ...header, lines: lines.map(({ material_id, values, quantity, remarks, reason,inventory_type,project_name,order_by_id }) => ({ material_id, values, quantity, remarks, reason,inventory_type:inventory_type||(header.receipt_type==='Sample'?'Sample':'Normal'),project_name,order_by_id })) };
+    if (type === 'material-issue' && !direct && (!prefill || prefill.blocked)) { setFormError('Finalise the BOQ before issuing materials.'); setSaving(false); return; }
+    if (direct && !header.issued_to) { setErrors({ issued_to: 'Select the person receiving the material.' }); setSaving(false); return; }
+    if (direct && !window.confirm(`Save this material issue for ${header.issued_to} and update inventory?`)) { setSaving(false); return; }
+    const body = { ...header, ...(direct ? { issue_type: 'direct', request_key: requestKey } : {}), lines: lines.map(({ material_id, values, quantity, remarks, reason,inventory_type,project_name,order_by_id }) => ({ material_id, values, quantity, remarks, reason,inventory_type:inventory_type||(header.receipt_type==='Sample'?'Sample':'Normal'),project_name,order_by_id })) };
     try {
       const r = isEdit ? await docsApi.update(type, id, body) : await docsApi.create(type, body);
       toast(r.message);
@@ -306,7 +321,7 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
     <form onSubmit={save} noValidate className="mx-auto max-w-6xl space-y-4 pb-24">
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={back} className="inline-flex items-center gap-1 rounded-md py-1 pr-2 text-sm font-medium text-gray-600 hover:text-gray-900"><ChevronLeft size={16} /> {cfg.title}</button>
-        <h2 className="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900">{isEdit ? `${cfg.singular} ${doc[cfg.no]}` : `New ${cfg.singular}`}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900">{direct ? `Direct Material Issue ${doc?.[cfg.no] || ''}` : isEdit ? `${cfg.singular} ${doc[cfg.no]}` : `New ${cfg.singular}`}</h2>
       </div>
       {formError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</div>}
 
@@ -338,7 +353,7 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
           )}
           {type === 'material-issue' && (
             <>
-              <Field label="Order Item" required htmlFor="d-item" error={errors.order_item_id} className="sm:col-span-2">
+              {direct ? <Field label="Issued By"><span>{doc?.issued_by || user?.name}</span></Field> : <Field label="Order Item" required htmlFor="d-item" error={errors.order_item_id} className="sm:col-span-2">
                 <SearchSelect id="d-item" panelWidth={680} searchPlaceholder="Search order, customer, project or item…" options={(items || []).map((i) => ({ value: i.id, label: `${i.order_no} · Item #${i.line_no}`, subtitle: [i.customer_name, i.project_name, i.area].filter(Boolean).join(' · '), description: (i.details || []).map((detail) => `${detail.name}: ${detail.value}`).join(' | '), badge: i.boq_status === 'Final' ? 'Final BOQ' : undefined }))}
                   value={header.order_item_id} onChange={(v) => { setH('order_item_id', v); loadPrefill(v, !isEdit); }} error={errors.order_item_id} disabled={readOnly || !items || isEdit} placeholder={items ? 'Select order item' : 'Loading…'} />
                 {header.order_item_id && <div className="mt-2 flex items-center gap-2">
@@ -348,11 +363,11 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
                   </button>
                   <span className="text-xs text-gray-500">Opens the BOQ for the selected order item.</span>
                 </div>}
-              </Field>
+              </Field>}
               <Field label="Date" required htmlFor="d-date" error={errors[cfg.date]}>
                 <DateInput id="d-date" max={today()} value={header[cfg.date]} onChange={(v) => setH(cfg.date, v)} error={errors[cfg.date]} disabled={readOnly} />
               </Field>
-              <Field label="Issued To" htmlFor="d-issued" error={errors.issued_to}>
+              <Field label="Issued To" required={direct} htmlFor="d-issued" error={errors.issued_to}>
                 <SearchSelect id="d-issued"
                   options={[
                     ...(users || []).filter((u) => u.is_active || u.name === header.issued_to).map((u) => ({ value: u.name, label: u.name })),
@@ -381,7 +396,7 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
               </Field>
             </>
           )}
-          {type !== 'material-in' && <Field label="Notes" htmlFor="d-notes" error={errors.notes} className={type === 'damage' ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-4'}>
+          {type !== 'material-in' && <Field label={direct ? "Purpose / Remarks" : "Notes"} htmlFor="d-notes" error={errors.notes} className={type === 'damage' ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-4'}>
             <textarea id="d-notes" rows={1} value={header.notes} onChange={(e) => setH('notes', e.target.value)} disabled={readOnly} className={inputCls(errors.notes)} />
           </Field>}
         </div>
@@ -390,14 +405,14 @@ function DocForm({ type, id, presetItem, sampleReceipt = false }) {
 
       <StockLines lines={lines} onChange={(ls) => { setLines(ls); if (Object.keys(errors).some((k) => k.startsWith('lines'))) setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('lines')))); }}
         receipt={type==='material-in'} users={users||[]} defaultInventoryType={header.receipt_type==='Sample'?'Sample':'Normal'} errors={errors} readOnly={readOnly} infoColumns={infoColumns} showReason={type === 'damage'} orderItemId={type === 'material-issue' ? header.order_item_id || undefined : undefined}
-        allowedMaterialIds={type === 'material-issue' ? (prefill?.lines || []).map((l) => l.material_id) : undefined} />
+        showPhoto={direct} imageLookup={direct} allowedMaterialIds={type === 'material-issue' && !direct ? (prefill?.lines || []).map((l) => l.material_id) : undefined} />
 
       {!readOnly && (
         <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
           {isEdit && <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"><Trash2 size={15} /> Delete</button>}
           <div className="flex-1" />
           <button type="button" onClick={back} className="btn-dismiss px-3 py-2">Cancel</button>
-          <button type="submit" disabled={saving || (type === 'material-issue' && (!prefill || prefill.blocked))} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{saving ? 'Saving…' : isEdit ? 'Save Changes' : `Save ${cfg.singular}`}</button>
+          <button type="submit" disabled={saving || (type === 'material-issue' && !direct && (!prefill || prefill.blocked))} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60">{saving ? 'Saving…' : isEdit ? 'Save Changes' : `Save ${cfg.singular}`}</button>
         </div>
       )}
       <ConfirmDialog open={confirmDelete} title={`Delete ${cfg.singular.toLowerCase()}?`} message={isEdit ? `${doc[cfg.no]} will be removed and its stock movements reversed.` : ''} onConfirm={doDelete} onCancel={() => setConfirmDelete(false)} />

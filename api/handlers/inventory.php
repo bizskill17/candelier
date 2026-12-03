@@ -121,8 +121,9 @@ function move_party(string $type, int $id): ?string
         case 'sample_out':
             return db_value('SELECT c.name FROM sample_out_docs h JOIN contacts c ON c.id=h.issued_to WHERE h.id=?',[$id]) ?: null;
         case 'issue':
-            $iid = db_value('SELECT order_item_id FROM material_issues WHERE id = :id', ['id' => $id]);
-            return $iid ? item_find((int) $iid)['label'] : null;
+            $issue = db_one('SELECT order_item_id, issued_to FROM material_issues WHERE id = :id', ['id' => $id]);
+            if (!$issue) return null;
+            return $issue['order_item_id'] ? item_find((int) $issue['order_item_id'])['label'] : 'Direct issue · ' . $issue['issued_to'];
         case 'damage':
             $r = db_one("SELECT GROUP_CONCAT(DISTINCT reason) AS r FROM damage_items WHERE damage_id = :id", ['id' => $id]);
             return $r && $r['r'] ? 'Damage: ' . $r['r'] : 'Damage';

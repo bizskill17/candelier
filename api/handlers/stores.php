@@ -67,8 +67,8 @@ function doc_select(array $d): string
             return "SELECT h.*, s.name AS supplier_name FROM $t h JOIN suppliers s ON s.id = h.supplier_id";
         case 'material-issue':
             return "SELECT h.*, i.line_no, i.order_id, i.area, o.order_no, o.project_name, c.name AS customer_name
-                      FROM $t h JOIN order_items i ON i.id = h.order_item_id JOIN orders o ON o.id = i.order_id
-                      JOIN customers c ON c.id = o.customer_id";
+                      FROM $t h LEFT JOIN order_items i ON i.id = h.order_item_id LEFT JOIN orders o ON o.id = i.order_id
+                      LEFT JOIN customers c ON c.id = o.customer_id";
     }
     return "SELECT h.* FROM $t h";
 }
@@ -105,6 +105,9 @@ function doc_list(array $d): array
         if (in_array($_GET['receipt_type'] ?? '', ['Purchase', 'Sample'], true)) { $where[] = 'h.receipt_type = :rt'; $params['rt'] = $_GET['receipt_type']; }
     }
     if ($d['type'] === 'material-issue') {
+        $scope = $_GET['issue_type'] ?? '';
+        if ($scope === 'direct') $where[] = 'h.order_item_id IS NULL';
+        if ($scope === 'boq') $where[] = 'h.order_item_id IS NOT NULL';
         if (!empty($_GET['customer_id'])) { $where[] = 'o.customer_id = :customer'; $params['customer'] = (int) $_GET['customer_id']; }
         $area = trim((string) ($_GET['area'] ?? ''));
         if ($area !== '') { $where[] = 'TRIM(i.area) = :area'; $params['area'] = $area; }
@@ -176,7 +179,17 @@ function doc_validate(array $d, ?array $existing, array $in): array
         $h['supplier_id'] = $sid;
     }
     $item = null;
-    if ($d['type'] === 'material-issue') {
+    $direct = $d['type'] === 'material-issue' && ($existing ? $existing['order_item_id'] === null : ($in['issue_type'] ?? '') === 'direct');
+    if ($direct) {
+        $h['order_item_id'] = null;
+        if (!empty($in['order_item_id'])) $errors['order_item_id'] = 'Direct issues cannot reference an order.';
+        if (trim((string) ($in['issued_to'] ?? '')) === '') $errors['issued_to'] = 'Select the person receiving the material.';
+        if (!$existing) {
+            $h['issued_by'] = current_user()['name'];
+            $h['request_key'] = $in['request_key'] ?? '';
+            if (!preg_match('/^[0-9a-f-]{36}$/iD', $h['request_key'])) $errors['request_key'] = 'Reopen the direct issue form and try again.';
+        }
+    } elseif ($d['type'] === 'material-issue') {
         $iid = (int) ($in['order_item_id'] ?? 0);
         $item = $iid ? db_one('SELECT i.id, o.status, d.id AS dispatch_id FROM order_items i JOIN orders o ON o.id = i.order_id LEFT JOIN dispatches d ON d.order_item_id = i.id WHERE i.id = :id', ['id' => $iid]) : null;
         $same = $existing && $existing['order_item_id'] === $iid;
@@ -231,7 +244,7 @@ function doc_save(array $d, ?int $id, array $in): array
     $pdo = db();
     stock_transaction_begin();
     try {
-        if ($d['type'] === 'material-issue') {
+        if (!empty($h['order_item_id'])) {
             $lockedItem = db_one('SELECT boq_status FROM order_items WHERE id = :i FOR UPDATE', ['i' => $h['order_item_id']]);
             if (!$lockedItem || $lockedItem['boq_status'] !== 'Final') throw new ApiError('Finalise the BOQ before issuing materials.', 409);
         }
@@ -249,7 +262,14 @@ function doc_save(array $d, ?int $id, array $in): array
         $lockIds = array_values(array_unique(array_merge(array_column($lines,'variant_id'),$existing?array_column($existing['lines'],'variant_id'):[])));
         sort($lockIds);
         foreach ($lockIds as $vid) db_one('SELECT id FROM material_variants WHERE id = :v FOR UPDATE', ['v' => $vid]);
-        if ($d['type'] === 'material-issue') {
+        if (isset($h['request_key'])) {
+            $prior = db_value('SELECT id FROM material_issues WHERE request_key = ?', [$h['request_key']]);
+            if ($prior) {
+                $pdo->rollBack();
+                return ['data' => doc_find($d, (int) $prior), 'message' => 'Direct material issue already saved.'];
+            }
+        }
+        if (!empty($h['order_item_id'])) {
             foreach ($lines as $l) {
                 $needed = db_value('SELECT qty_required FROM boq_lines WHERE order_item_id = :i AND variant_id = :v', ['i' => $h['order_item_id'], 'v' => $l['variant_id']]);
                 $issued = (float) db_value('SELECT COALESCE(SUM(x.quantity), 0) FROM material_issue_items x JOIN material_issues h ON h.id = x.issue_id WHERE h.order_item_id = :i AND x.variant_id = :v AND h.id <> :ex', ['i' => $h['order_item_id'], 'v' => $l['variant_id'], 'ex' => $id ?? 0]);

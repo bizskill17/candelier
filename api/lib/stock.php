@@ -238,7 +238,7 @@ function booking_figures(?array $variantIds = null): array
     foreach (db_all("SELECT x.order_item_id, x.variant_id, SUM(x.quantity) AS q FROM bookings x WHERE 1 = 1$filter GROUP BY x.order_item_id, x.variant_id") as $r) {
         $items[(int) $r['order_item_id']][(int) $r['variant_id']] = ['booked' => round((float) $r['q'], 3), 'consumed' => 0.0, 'open' => 0.0];
     }
-    foreach (db_all("SELECT h.order_item_id, x.variant_id, SUM(x.quantity) AS q FROM material_issue_items x JOIN material_issues h ON h.id = x.issue_id WHERE 1 = 1$filter GROUP BY h.order_item_id, x.variant_id") as $r) {
+    foreach (db_all("SELECT h.order_item_id, x.variant_id, SUM(x.quantity) AS q FROM material_issue_items x JOIN material_issues h ON h.id = x.issue_id WHERE h.order_item_id IS NOT NULL$filter GROUP BY h.order_item_id, x.variant_id") as $r) {
         $i = (int) $r['order_item_id']; $v = (int) $r['variant_id'];
         $items[$i][$v] ??= ['booked' => 0.0, 'consumed' => 0.0, 'open' => 0.0];
         $items[$i][$v]['consumed'] = round((float) $r['q'], 3);
