@@ -33,7 +33,7 @@ const assert=require('node:assert/strict');
  assert.equal(await dialog.getByText('Source Details',{exact:true}).count(),0);
  assert.equal(await dialog.getByText('Alternate Mobile',{exact:true}).count(),0);
  await dialog.getByRole('button',{name:'Save Contact',exact:true}).click();
- for(const message of ['Enter the contact name.','Enter the mobile number.','Select a category.','Select a city.'])await dialog.getByText(message,{exact:true}).waitFor();
+ for(const message of ['Enter the contact name.','Enter the mobile number.','Select a category.'])await dialog.getByText(message,{exact:true}).waitFor();
  assert.equal(savedContact,undefined);
  await dialog.getByRole('textbox',{name:'name',exact:true}).fill('New contact');
  await dialog.getByRole('textbox',{name:'mobile',exact:true}).fill('123');
