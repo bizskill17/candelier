@@ -45,7 +45,9 @@ const PATHS = '/ /enquiries /enquiry-sync-history /enquiry-settings /contacts /f
     await request('dispatches', 'POST', receipt);
     await request('dispatches', 'POST', receipt);
     const { data } = await request('dispatches&type=direct');
-    await request('dispatches/' + data[0].id, 'DELETE');
+    // Keep the saved record and verify it is visible on a fresh unfiltered read.
+    const all = await request('dispatches');
+    if (!all.data.some(row => row.id === data[0]?.id)) return false;
     return data.length === 1 && data[0].dispatch_type === 'Direct' &&
       data[0].items[0].name === 'Test chandelier' && data[0].items[0].quantity === 2;
   });
