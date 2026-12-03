@@ -13,6 +13,15 @@ function migrate_job_work(): void
         }
         db()->prepare('INSERT IGNORE INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
     }
+    $version = 'job_work_line_remarks_v1';
+    if (!db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) {
+        try {
+            db()->exec('ALTER TABLE job_work_return_lines ADD COLUMN return_remarks TEXT NULL');
+        } catch (PDOException $e) {
+            if ((int)($e->errorInfo[1] ?? 0) !== 1060) throw $e;
+        }
+        db()->prepare('INSERT IGNORE INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
+    }
 }
 
 function migrate_job_work_tables(): void
@@ -121,7 +130,7 @@ function job_work_detail(int $id): array {
     if (!$doc) throw new ApiError('Job work record not found.',404);
     unset($doc['payload_hash'],$doc['request_key']);
     $doc['lines'] = array_map('job_work_cast_line',job_work_lines($id));
-    $doc['returns'] = db_all('SELECT h.id,h.return_date,h.return_remarks,u.name returned_by_name,l.line_id,l.quantity,m.name material_name,m.material_code,m.color,m.size,m.unit FROM job_work_returns h JOIN users u ON u.id=h.returned_by JOIN job_work_return_lines l ON l.return_id=h.id JOIN job_work_lines x ON x.id=l.line_id JOIN material_variants v ON v.id=x.variant_id JOIN materials m ON m.id=v.material_id WHERE h.doc_id=? ORDER BY h.return_date DESC,h.id DESC,l.id',[$id]);
+    $doc['returns'] = db_all('SELECT h.id,h.return_date,COALESCE(l.return_remarks,h.return_remarks) AS return_remarks,u.name returned_by_name,l.line_id,l.quantity,m.name material_name,m.material_code,m.color,m.size,m.unit FROM job_work_returns h JOIN users u ON u.id=h.returned_by JOIN job_work_return_lines l ON l.return_id=h.id JOIN job_work_lines x ON x.id=l.line_id JOIN material_variants v ON v.id=x.variant_id JOIN materials m ON m.id=v.material_id WHERE h.doc_id=? ORDER BY h.return_date DESC,h.id DESC,l.id',[$id]);
     return $doc;
 }
 function job_work_list(): array {
@@ -171,6 +180,15 @@ function job_work_receive(int $id,array $in): array {
     $remarks = crm_text($in['return_remarks'] ?? '', 2000);
     $payload = [$id,$date,$qty];
     if ($remarks !== null) $payload[] = $remarks;
+    $lineRemarks = [];
+    foreach ($rows as $row) {
+        $note = crm_text($row['return_remarks'] ?? '', 2000);
+        if ($note !== null) $lineRemarks[(int)$row['line_id']] = $note;
+    }
+    if ($lineRemarks) {
+        ksort($lineRemarks,SORT_NUMERIC);
+        $payload['line_remarks'] = $lineRemarks;
+    }
     $hash = hash('sha256',json_encode($payload));
     stock_transaction_begin();
     try {
@@ -182,7 +200,7 @@ function job_work_receive(int $id,array $in): array {
         foreach($qty as $line=>$q){if(!isset($lines[$line]))throw new ApiError('Choose a material from this job work record.',422);$l=$lines[$line];if($q>round((float)$l['quantity']-(float)$l['returned_qty'],3))throw new ApiError('Returned quantity exceeds the pending quantity.',409);$moves[]=[(int)$l['variant_id'],$q];}
         job_work_lock_variants(array_column($moves,0));
         db()->prepare('INSERT INTO job_work_returns(doc_id,request_key,payload_hash,return_date,returned_by,return_remarks,created_at) VALUES(?,?,?,?,?,?,?)')->execute([$id,$key,$hash,$date,current_user()['id'],$remarks,now()]);$rid=(int)db()->lastInsertId();
-        foreach($qty as $line=>$q)db()->prepare('INSERT INTO job_work_return_lines(return_id,line_id,quantity) VALUES(?,?,?)')->execute([$rid,$line,$q]);
+        foreach($qty as $line=>$q)db()->prepare('INSERT INTO job_work_return_lines(return_id,line_id,quantity,return_remarks) VALUES(?,?,?,?)')->execute([$rid,$line,$q,$lineRemarks[$line] ?? null]);
         db()->prepare('UPDATE job_work_docs SET updated_at=? WHERE id=?')->execute([now(),$id]);
         stock_post('job_work_return',$rid,job_work_no($id).' / R'.$rid,$date,$moves);
         db()->commit(); return ['message'=>'Return received and stock updated.'];

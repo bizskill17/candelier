@@ -169,7 +169,7 @@ function JobWorkList({ pending }) {
 
 function JobWorkDialog({ doc, mode, onClose, onSaved }) {
   const { user } = useAuth();
-  const [returnRemarks, setReturnRemarks] = useState('');
+  const [returnRemarks, setReturnRemarks] = useState({});
   const [requestKey] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(mode === 'return' ? today : () => doc.issue_date);
   const [recipient, setRecipient] = useState(doc.issued_to);
@@ -184,12 +184,12 @@ function JobWorkDialog({ doc, mode, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault(); setError('');
     if (!date) { setError('Enter a valid date.'); return; }
-    const lines = doc.lines.filter(l => mode === 'edit' || Number(quantities[l.id]) > 0).map(l => ({ line_id: l.id, quantity: quantities[l.id] }));
+    const lines = doc.lines.filter(l => mode === 'edit' || Number(quantities[l.id]) > 0).map(l => ({ line_id: l.id, quantity: quantities[l.id], ...(mode === 'return' ? { return_remarks: returnRemarks[l.id] || '' } : {}) }));
     if (!lines.length) { setError('Enter at least one quantity to return.'); return; }
     setBusy(true);
     try {
       const r = mode === 'return'
-        ? await jobWorkApi.receive(doc.id, { request_key: requestKey, return_date: date, return_remarks: returnRemarks, lines })
+        ? await jobWorkApi.receive(doc.id, { request_key: requestKey, return_date: date, lines })
         : await jobWorkApi.update(doc.id, { issue_date: date, issued_to: recipient, issued_by: issuer, lines });
       onSaved(r.message);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -199,15 +199,15 @@ function JobWorkDialog({ doc, mode, onClose, onSaved }) {
   return <Modal open wide="xl" title={`${mode === 'return' ? 'Receive Return' : mode === 'edit' ? 'Edit Job Worked' : 'Job Worked'} — ${doc.job_work_no}`} onClose={() => { if (!busy) onClose(); }}>
     <form onSubmit={save} className="space-y-4"><fieldset disabled={busy} className="min-w-0 space-y-4">
       {mode === 'edit' ? <HeaderFields {...{ date, setDate, recipient, setRecipient, issuer, setIssuer, users }} /> : <div className="flex flex-wrap gap-x-8 gap-y-2"><span><b>Date:</b> {fmtDate(doc.issue_date)}</span><span><b>Issued To:</b> {doc.issued_to}</span><span><b>Issued By:</b> {doc.issued_by_name}</span></div>}
-      {mode === 'return' && <div className="grid gap-3 sm:grid-cols-3"><div>Return Date *<DateInput aria-label="Return date" value={date} onChange={setDate} min={doc.issue_date} max={today()} /></div>
+      {mode === 'return' && <div className="grid gap-3 sm:grid-cols-2"><div>Return Date *<DateInput aria-label="Return date" value={date} onChange={setDate} min={doc.issue_date} max={today()} /></div>
         <label>Return By<input className={inputCls()} readOnly value={user.name} /></label>
-        <label>Return Remarks<textarea className={inputCls()} rows={2} maxLength={2000} value={returnRemarks} onChange={e => setReturnRemarks(e.target.value)} /></label>
       </div>}
       <div className={tableWrap}><div className="overflow-x-auto"><table className="w-full min-w-[740px] text-sm"><thead className={theadCls}><tr>
-        {['Material', 'Quantity Out', 'Returned', 'Pending', 'Unit', ...(editable ? [mode === 'return' ? 'Return Now' : 'Correct Quantity Out'] : [])].map(h => <th key={h} className={thCls}>{h}</th>)}
+        {['Material', 'Quantity Out', 'Returned', 'Pending', 'Unit', ...(mode === 'return' ? ['Return Now', 'Return Remarks'] : editable ? ['Correct Quantity Out'] : [])].map(h => <th key={h} className={thCls}>{h}</th>)}
       </tr></thead><tbody>{rows.map(l => <tr key={l.id}>
         <td className={`${tdCls} min-w-[260px]`}>{label(l)}</td><td className={tdCls}>{fmtQty(l.quantity)}</td><td className={tdCls}>{fmtQty(l.returned_qty)}</td><td className={tdCls}>{fmtQty(l.pending_qty)}</td><td className={tdCls}>{l.unit}</td>
         {editable && <td className={tdCls}><input aria-label={`${mode === 'return' ? 'Return' : 'Quantity Out'} ${label(l)}`} type="number" step="0.001" min={mode === 'return' ? '0' : Math.max(0.001, l.returned_qty)} max={mode === 'return' ? l.pending_qty : undefined} required={mode === 'edit'} value={quantities[l.id]} className={inputCls()} onChange={e => setQuantities(old => ({ ...old, [l.id]: e.target.value }))} /></td>}
+        {mode === 'return' && <td className={tdCls}><textarea aria-label={`Return remarks for ${label(l)}`} className={inputCls()} rows={2} maxLength={2000} value={returnRemarks[l.id] || ''} onChange={e => setReturnRemarks(old => ({ ...old, [l.id]: e.target.value }))} /></td>}
       </tr>)}</tbody></table></div></div>
       {mode === 'view' && <><h3 className="font-semibold">Return History</h3><div className={tableWrap}><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead className={theadCls}><tr>{['Return Date', 'Material', 'Quantity', 'Unit', 'Return By', 'Return Remarks'].map(h => <th className={thCls} key={h}>{h}</th>)}</tr></thead><tbody>
         {doc.returns.length ? doc.returns.map(r => <tr key={`${r.id}-${r.line_id}`}><td className={tdCls}>{fmtDate(r.return_date)}</td><td className={`${tdCls} min-w-[260px]`}>{label(r)}</td><td className={tdCls}>{fmtQty(r.quantity)}</td><td className={tdCls}>{r.unit}</td><td className={tdCls}>{r.returned_by_name}</td><td className={`${tdCls} whitespace-pre-wrap`}>{r.return_remarks || '—'}</td></tr>) : <tr><td colSpan={6} className="p-5 text-center text-gray-500">No returns received.</td></tr>}
