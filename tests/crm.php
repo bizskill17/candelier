@@ -51,13 +51,16 @@ order_delete((int)$placed['id']);
 check((int)contact_find($cid)['order_count']===0,'Customer view follows current non-cancelled Orders');
 $_GET=[];
 
-foreach(['mobile'=>'Enter the mobile number.','category_id'=>'Select a category.','city'=>'Select a city.']as$field=>$message){
+$noCity=contact_save(null,['name'=>'Optional city check','mobile'=>'9876501259','category_id'=>$contactCategory])['data'];
+check(empty($noCity['city']),'Contact saves without a city');
+contact_delete((int)$noCity['id']);
+foreach(['mobile'=>'Enter the mobile number.','category_id'=>'Select a category.']as$field=>$message){
     $input=$contactRequired+['name'=>'Required field check','mobile'=>'9876501240'];$input[$field]='';
     try{contact_save(null,$input);throw new RuntimeException('Expected required contact field rejection');}
     catch(ApiError$e){check(($e->fields[$field]??null)===$message,"Contact $field has a clear field-level validation message");}
 }
 try{contact_save(null,['name'=>'Missing several fields']);throw new RuntimeException('Expected multiple errors');}
-catch(ApiError$e){check(isset($e->fields['mobile'],$e->fields['category_id'],$e->fields['city']),'Contact validation returns all missing required fields together');}
+catch(ApiError$e){check(isset($e->fields['mobile'],$e->fields['category_id']) && !isset($e->fields['city']),'Contact validation returns all missing required fields together');}
 try{contact_save(null,$contactRequired+['name'=>'Invalid email','mobile'=>'9876501241','email'=>'invalid']);throw new RuntimeException('Expected invalid email');}
 catch(ApiError$e){check(isset($e->fields['email']),'Contact email validation attaches error to Email');}
 try{contact_save(null,$contactRequired+['name'=>'Invalid mobile','mobile'=>'12345']);throw new RuntimeException('Expected invalid mobile');}
