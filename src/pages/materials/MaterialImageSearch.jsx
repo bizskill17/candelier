@@ -5,9 +5,9 @@ import { describePhoto, visualDistance } from '../../lib/imageSimilarity';
 
 const catalogueFeatures = new Map();
 
-export default function MaterialImageSearch({rows,onOpen,onClose}) {
+export default function MaterialImageSearch({rows,onOpen,onClose,initialCategory=''}) {
   const [photo,setPhoto]=useState('');
-  const [category,setCategory]=useState('');
+  const [category,setCategory]=useState(initialCategory);
   const [results,setResults]=useState([]);
   const [status,setStatus]=useState('');
   const categories=[...new Set(rows.map(r=>r.category_name).filter(Boolean))].sort();
