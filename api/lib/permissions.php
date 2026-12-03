@@ -52,6 +52,9 @@ function require_item_access(int $id): void {
     if(!db_value('SELECT COUNT(*) FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.id=:id AND '.order_visibility_sql(),['id'=>$id]))throw new ApiError('Order item not found or not assigned to you.',404);
 }
 function authorize_request(string $method, ?string $area, array $parts): void {
+    if ($method === 'DELETE' && app_role() !== 'Admin') {
+        throw new ApiError('Only Admin can delete saved records.', 403);
+    }
     require_roles(['Admin','Store','Sales']);
     if ($area === 'job-work') {
         require_roles(['Admin','Store']);
