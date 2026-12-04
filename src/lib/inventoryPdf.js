@@ -1,4 +1,5 @@
 import { downloadCanvasPdf } from './canvasPdf';
+import { imageUrl } from '../api/client';
 import { fmtDate, fmtQty, today } from './util';
 
 const WIDTH = 1754, HEIGHT = 1240, MARGIN = 48;
@@ -9,6 +10,7 @@ const columns = [
   ['Color', 'color', 100],
   ['Size', 'size', 130],
   ['Code', 'material_code', 120],
+  ['Photo', 'photo_path', 105],
   ['Unit', 'unit', 70],
   ['Opening', 'opening', 115, true],
   ['Purchased', 'purchased', 115, true],
@@ -18,6 +20,47 @@ const columns = [
   ['Blocked', 'booked', 110, true],
   ['Available to Block', 'available', 160, true],
 ];
+
+function loadPhoto(path) {
+  return new Promise(resolve => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    let done = false;
+    const finish = photo => {
+      if (done) return;
+      done = true; clearTimeout(timer); img.onload = null; img.onerror = null;
+      if (!photo) img.src = '';
+      resolve(photo);
+    };
+    const timer = setTimeout(() => finish(null), 8000);
+    img.onerror = () => finish(null);
+    img.onload = () => {
+      try {
+        const width = img.naturalWidth || img.width, height = img.naturalHeight || img.height;
+        if (!width || !height) return finish(null);
+        const thumbnail = document.createElement('canvas'); thumbnail.width = 80; thumbnail.height = 80;
+        const ctx = thumbnail.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 80, 80);
+        const scale = Math.min(80 / width, 80 / height);
+        ctx.drawImage(img, (80 - width * scale) / 2, (80 - height * scale) / 2, width * scale, height * scale);
+        // Check canvas access here so a broken or restricted photo cannot prevent the PDF download.
+        thumbnail.toDataURL('image/jpeg');
+        finish(thumbnail);
+      } catch { finish(null); }
+    };
+    img.src = imageUrl(path);
+  });
+}
+
+async function inventoryPhotos(rows) {
+  const paths = [...new Set(rows.map(row => row.photo_path).filter(Boolean))];
+  const photos = new Map(); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, paths.length) }, async () => {
+    while (next < paths.length) {
+      const path = paths[next++]; photos.set(path, await loadPhoto(path));
+    }
+  }));
+  return photos;
+}
 
 function wrap(ctx, value, width) {
   const words = (String(value ?? '').trim() || '-').split(/\s+/);
@@ -37,14 +80,13 @@ function wrap(ctx, value, width) {
   return lines.length ? lines : ['-'];
 }
 
-/** Download all matching inventory rows, independent of the screen's pagination.
- * Photographs and History actions are intentionally omitted from this report.
- */
+/** Download all matching inventory rows with photos, independent of screen pagination. */
 export async function downloadInventoryPdf(rows, { filters = [], asOf = today() } = {}) {
   if (!rows.length) throw new Error('No inventory rows to download.');
   const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('PDF download is unavailable in this browser.');
+  const photos = await inventoryPhotos(rows);
   const tableWidth = WIDTH - MARGIN * 2;
   const weight = columns.reduce((total, column) => total + column[2], 0);
   const widths = columns.map(column => column[2] / weight * tableWidth);
@@ -61,6 +103,7 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today() 
 
   const laidOut = rows.map(row => {
     const cells = columns.map(([, key, , numeric], i) => {
+      if (key === 'photo_path') return { lines: [], size: 18 };
       const value = numeric ? (key === 'booked' && !Number(row[key]) ? '-' : fmtQty(row[key])) : row[key];
       const weight = ['in_stock', 'available'].includes(key) ? 'bold ' : '';
       let size = 18; ctx.font = `${weight}18px Arial`;
@@ -69,7 +112,7 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today() 
       ctx.font = `${weight}${size}px Arial`;
       return { lines: wrap(ctx, value, widths[i] - 16), size };
     });
-    return { row, cells, height: Math.max(1, ...cells.map(cell => cell.lines.length)) * 23 + 18 };
+    return { row, cells, height: Math.max(96, Math.max(1, ...cells.map(cell => cell.lines.length)) * 23 + 18) };
   });
   const batches = []; let batch = [], used = bodyTop;
   for (const row of laidOut) {
@@ -103,6 +146,17 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today() 
       ctx.fillStyle = rowIndex++ % 2 ? '#f1f5ff' : '#fff'; ctx.fillRect(MARGIN, y, tableWidth, height);
       cells.forEach((cell, i) => {
         const key = columns[i][1], numeric = columns[i][3];
+        if (key === 'photo_path') {
+          const photo = photos.get(row.photo_path);
+          if (photo) {
+            const size = Math.min(80, widths[i] - 16, height - 16);
+            ctx.drawImage(photo, edges[i] + (widths[i] - size) / 2, y + (height - size) / 2, size, size);
+          } else {
+            ctx.textAlign = 'center'; ctx.fillStyle = '#526277'; ctx.font = '18px Arial';
+            ctx.fillText('-', edges[i] + widths[i] / 2, y + 26);
+          }
+          return;
+        }
         ctx.textAlign = numeric ? 'right' : 'left';
         ctx.fillStyle = key === 'available' ? (Number(row.available) < 0 ? '#b91c1c' : '#166534') : INK;
         ctx.font = `${['in_stock', 'available'].includes(key) ? 'bold ' : ''}${cell.size}px Arial`;

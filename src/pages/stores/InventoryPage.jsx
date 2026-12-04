@@ -56,7 +56,7 @@ export default function InventoryPage() {
     if (pdfBusy) return;
     setPdfBusy(true); setPdfError('');
     try {
-      await downloadInventoryPdf(filteredRows.map(row => ({ ...row, category_name: categoryName(row.material_id) })), {
+      await downloadInventoryPdf(filteredRows.map(row => ({ ...row, category_name: categoryName(row.material_id), photo_path: row.photo_path || cat.material(row.material_id)?.photo_path })), {
         filters: [categoryId && `Category: ${cat.categories.find(c => String(c.id) === String(categoryId))?.name || ''}`,
           materialId && `Material: ${cat.labelOf(materialId)}`, q && `Search: ${q}`],
       });
