@@ -56,6 +56,23 @@ function crm_view_counts(string $from,array $views,array $where,array $params): 
     $row=db_one('SELECT '.implode(',',$columns).' FROM '.$from.($where?' WHERE '.implode(' AND ',$where):''),$params);
     return array_map('intval',$row);
 }
+function contact_city_name($value): string {
+    $value = str_replace(["\u{200B}", "\u{FEFF}"], '', (string)($value ?? ''));
+    return trim(preg_replace('/[\p{Z}\s\x{0085}]+/u', ' ', $value));
+}
+function contact_city_filter(array &$where, array &$params, $value): void {
+    $city = mb_strtolower(contact_city_name($value));
+    if ($city === '') return;
+    // Keep legacy/imported values intact and bind their exact stored spellings.
+    // BINARY DISTINCT retains whitespace/case variants even under a case-insensitive collation.
+    $aliases = [];
+    foreach (db_all('SELECT DISTINCT BINARY city AS city FROM contacts WHERE city IS NOT NULL') as $row) {
+        if (mb_strtolower(contact_city_name($row['city'])) !== $city) continue;
+        $key = 'contact_city_' . count($aliases);
+        $aliases[] = ':' . $key; $params[$key] = $row['city'];
+    }
+    $where[] = $aliases ? 'c.city IN (' . implode(',', $aliases) . ')' : '1=0';
+}
 function contact_list(): array {
     $w=[];$p=[];$view=$_GET['view']??'all';
     $open='c.further_followup_required=1';
@@ -63,7 +80,7 @@ function contact_list(): array {
     $filters=['never'=>'c.followup_count=0','today'=>"$open AND $today",'upcoming'=>"$open AND DATE(c.next_followup_at)>CURRENT_DATE()",'overdue'=>"$open AND DATE(c.next_followup_at)<CURRENT_DATE()",'missing'=>"c.followup_count>0 AND c.next_followup_at IS NULL AND (c.further_followup_required=1 OR c.further_followup_required IS NULL)",'closed'=>'c.further_followup_required=0','customers'=>"EXISTS(SELECT 1 FROM orders o WHERE o.customer_id=c.id AND o.status<>'Cancelled' AND ".order_visibility_sql().')'];
     $filters=['all'=>'1=1','updated-today'=>'c.updated_at>=CURRENT_DATE() AND c.updated_at<CURRENT_DATE()+INTERVAL 1 DAY']+$filters;
     foreach(['category_id','source_id']as$k)if(!empty($_GET[$k])){$w[]="c.$k=:$k";$p[$k]=(int)$_GET[$k];}
-    if(trim((string)($_GET['city']??''))!==''){$w[]='c.city=:city';$p['city']=trim($_GET['city']);}
+    contact_city_filter($w,$p,$_GET['city']??'');
     if(($_GET['active']??'')!==''){$w[]='c.is_active=:active';$p['active']=(int)$_GET['active'];}
     crm_where_search($w,$p,['c.name','c.company_name','c.mobile','c.email','c.city','c.source_details']);
     $counts=crm_view_counts('crm_contact_current c',$filters,$w,$p);
@@ -125,6 +142,7 @@ function contact_save(?int $id,array $in): array {
         $h=[];$errors=[];
         foreach(['name'=>150,'company_name'=>150,'email'=>150,'city'=>100,'address'=>2000,'source_details'=>150]as$k=>$max){
             $value=trim((string)($in[$k]??($k==='source_details'?($old[$k]??''):'')));
+            if($k==='city')$value=contact_city_name($value);
             if(mb_strlen($value)>$max)$errors[$k]=ucfirst(str_replace('_',' ',$k))." must be $max characters or fewer.";
             $h[$k]=$value===''?null:$value;
         }

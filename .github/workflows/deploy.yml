@@ -51,13 +51,14 @@ jobs:
           node tests/materialCsv.test.mjs
           node tests/contactsCsv.test.mjs
           node tests/enquiry-script.test.cjs
+          node --test tests/contactCities.test.mjs
 
       - name: Test Job Worked inventory workflow
         env:
           TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test_job_work;charset=utf8mb4
         run: php tests/job-work-workflow.php
 
-      - name: Test Instagram received-month filter
+      - name: Test CRM city and received-month filters
         env:
           TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test_inbox;charset=utf8mb4
         run: php tests/enquiry-month-workflow.php
