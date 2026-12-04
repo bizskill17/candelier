@@ -32,4 +32,20 @@ for($i=0;$i<25;$i++)db()->prepare('INSERT INTO contacts(contact_no,name,city,cat
 $_GET=$cityScope+['view'=>'all','page'=>2];$r=contact_list();check($r['total']===31&&$r['page']===2&&count($r['data'])===11,'City matching happens before pagination');
 $saved=contact_save(null,['name'=>'City normalized on save','mobile'=>'9876504001','category_id'=>$cityCategory,'city'=>"\tNew\u{00A0}  Delhi\r\n"])['data'];
 check($saved['city']==='New Delhi','New and edited contact saves normalize city spacing consistently');
+db()->exec("INSERT INTO states(code,name) VALUES('ST-FILTER-A','Contact filter state A')");$filterStateA=(int)db()->lastInsertId();
+db()->exec("INSERT INTO states(code,name) VALUES('ST-FILTER-B','Contact filter state B')");$filterStateB=(int)db()->lastInsertId();
+db()->prepare("UPDATE contacts SET state_id=? WHERE contact_no IN ('CITY-1','CITY-2')")->execute([$filterStateA]);
+db()->prepare("UPDATE contacts SET state_id=? WHERE contact_no='CITY-3'")->execute([$filterStateB]);
+$_GET=['view'=>'all','state_id'=>$filterStateA];$r=contact_list();
+check($r['total']===2&&$r['view_counts']['all']===2,'State filter applies to contact records and tab counts');
+$_GET=['view'=>'all','state_id'=>$filterStateB];check(contact_list()['total']===1,'Changing the state filter selects the other state');
+$_GET=$cityScope+['view'=>'all','state_id'=>$filterStateA,'source_id'=>$citySource,'active'=>'1','q'=>'City test 02'];
+check(contact_list()['total']===1,'State filter combines with city, category, source, status and search');
+$_GET=['view'=>'all','state_id'=>4294967295];check(contact_list()['total']===0,'Unknown state matches no contacts');
+$_GET=$cityScope+['view'=>'all','state_id'=>''];check(contact_list()['total']===31,'All states restores the existing city filter');
+db()->prepare("UPDATE contacts SET state_id=? WHERE contact_no LIKE 'CITY-PAGE-%'")->execute([$filterStateA]);
+$_GET=$cityScope+['view'=>'all','state_id'=>$filterStateA,'page'=>2];$r=contact_list();
+check($r['total']===27&&$r['page']===2&&count($r['data'])===7,'State matching happens before pagination');
+$stateScope=$cityScope+['state_id'=>$filterStateA];$_GET=$stateScope+['view'=>'all'];$stateCounts=contact_list()['view_counts'];
+foreach($stateCounts as $stateView=>$stateCount){$_GET=$stateScope+['view'=>$stateView];check(contact_list()['total']===$stateCount,'State-filtered count matches Contacts view '.$stateView);}
 $_GET=[];
