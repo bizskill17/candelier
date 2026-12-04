@@ -9,6 +9,8 @@ import { materialLabel, useCatalog } from '../../lib/catalog';
 import SearchSelect from '../../components/SearchSelect';
 import DateInput from '../../components/DateInput';
 import Modal from '../../components/Modal';
+import { PhotoThumb } from '../../components/Photo';
+import { downloadInventoryPdf } from '../../lib/inventoryPdf';
 import { tableWrap, theadCls, inputCls } from '../../components/table';
 import { today, fmtDate, fmtQty } from '../../lib/util';
 
@@ -30,6 +32,8 @@ export default function InventoryPage() {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [detail, setDetail] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
 
   useEffect(() => { const t = setTimeout(() => setQ(search), 300); return () => clearTimeout(t); }, [search]);
   const load = useCallback(async () => {
@@ -47,7 +51,18 @@ export default function InventoryPage() {
     const g = groups.find((x) => x.material_id === r.material_id);
     if (g) g.rows.push(r); else groups.push({ material_id: r.material_id, name: r.material_name, rows: [r] });
   });
-  const cols = 14;
+  const cols = 15;
+  const downloadPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true); setPdfError('');
+    try {
+      await downloadInventoryPdf(filteredRows.map(row => ({ ...row, category_name: categoryName(row.material_id) })), {
+        filters: [categoryId && `Category: ${cat.categories.find(c => String(c.id) === String(categoryId))?.name || ''}`,
+          materialId && `Material: ${cat.labelOf(materialId)}`, q && `Search: ${q}`],
+      });
+    } catch (error) { setPdfError(error.message || 'Unable to download the inventory PDF.'); }
+    finally { setPdfBusy(false); }
+  };
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-4">
@@ -58,15 +73,16 @@ export default function InventoryPage() {
           <Search size={16} className="text-gray-400" />
           <input id="search-inventory" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or material code…" className="w-full bg-transparent text-sm focus:outline-none" />
         </label>
-        <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"><Printer size={15} /> Print / PDF</button>
+        <button type="button" onClick={downloadPdf} disabled={pdfBusy || loading || !cat.loaded || Boolean(loadError) || search !== q || !filteredRows.length} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"><Printer size={15} /> {pdfBusy ? 'Preparing PDF…' : 'Print / PDF'}</button>
       </div>
+      {pdfError && <p role="alert" className="print:hidden text-sm text-red-600">{pdfError}</p>}
       <div className="print:hidden text-sm text-gray-600"><b className="text-gray-900">{filteredRows.length}</b> materials in stock</div>
       <div className="hidden print:block"><h1 className="text-xl font-semibold">Inventory</h1><p className="text-sm text-gray-600">As on {fmtDate(today())}</p></div>
 
       {Number(summary?.sample_reviews)>0&&<p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{summary.sample_reviews} materials have historical sample stock awaiting review. Admin can verify and separate them in Sample Inventory.</p>}
       <div className={tableWrap}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1480px] table-fixed border-collapse text-sm print:min-w-0 print:table-auto print:text-[9px] print:[&_th]:w-auto">
+          <table className="w-full min-w-[1560px] table-fixed border-collapse text-sm print:min-w-0 print:table-auto print:text-[9px] print:[&_th]:w-auto">
             <thead className={theadCls}>
               <tr>
                 <th className={`${th} w-40`}>Material Category</th>
@@ -74,6 +90,7 @@ export default function InventoryPage() {
                 <th className={`${th} w-28`}>Color</th>
                 <th className={`${th} w-32`}>Size</th>
                 <th className={`${th} w-28`}>Code</th>
+                <th className={`${th} print:hidden w-20`}>Photo</th>
                 <th className={`${th} w-12`}>Unit</th>
                 <th className={`${th} w-20 text-right`}>Opening</th>
                 <th className={`${th} w-[5.25rem] text-right`}>Purchased</th>
@@ -99,6 +116,7 @@ export default function InventoryPage() {
                       <td className={`${td} break-words`}>{r.color || '—'}</td>
                       <td className={`${td} break-words`}>{r.size || '—'}</td>
                       <td className={`${td} break-words`}>{r.material_code || '—'}</td>
+                      <td className={`${td} print:hidden`}><PhotoThumb path={r.photo_path || cat.material(r.material_id)?.photo_path} title={cat.labelOf(r.material_id, r)} /></td>
                       <td className={td}>{r.unit}</td>
                       <td className={num}>{fmtQty(r.opening)}</td>
                       <td className={num}>{fmtQty(r.purchased)}</td>
