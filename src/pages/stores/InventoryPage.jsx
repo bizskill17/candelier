@@ -47,7 +47,7 @@ export default function InventoryPage() {
     const g = groups.find((x) => x.material_id === r.material_id);
     if (g) g.rows.push(r); else groups.push({ material_id: r.material_id, name: r.material_name, rows: [r] });
   });
-  const cols = 11;
+  const cols = 14;
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-4">
@@ -66,11 +66,14 @@ export default function InventoryPage() {
       {Number(summary?.sample_reviews)>0&&<p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{summary.sample_reviews} materials have historical sample stock awaiting review. Admin can verify and separate them in Sample Inventory.</p>}
       <div className={tableWrap}>
         <div className="overflow-x-auto">
-          <table className="w-full table-fixed border-collapse text-sm" style={{ minWidth: 1040 }}>
+          <table className="w-full min-w-[1480px] table-fixed border-collapse text-sm print:min-w-0 print:table-auto print:text-[9px] print:[&_th]:w-auto">
             <thead className={theadCls}>
               <tr>
                 <th className={`${th} w-40`}>Material Category</th>
-                <th className={th}>Material</th>
+                <th className={`${th} w-56`}>Material</th>
+                <th className={`${th} w-28`}>Color</th>
+                <th className={`${th} w-32`}>Size</th>
+                <th className={`${th} w-28`}>Code</th>
                 <th className={`${th} w-12`}>Unit</th>
                 <th className={`${th} w-20 text-right`}>Opening</th>
                 <th className={`${th} w-[5.25rem] text-right`}>Purchased</th>
@@ -92,7 +95,10 @@ export default function InventoryPage() {
                   {g.rows.map((r) => (
                     <tr key={r.id} className={loading ? 'opacity-60' : ''}>
                       <td className={td}>{categoryName(r.material_id)}</td>
-                      <td className={`${td} pl-5`}>{cat.labelOf(r.material_id, r)}</td>
+                      <td className={`${td} break-words`}>{r.material_name || '—'}</td>
+                      <td className={`${td} break-words`}>{r.color || '—'}</td>
+                      <td className={`${td} break-words`}>{r.size || '—'}</td>
+                      <td className={`${td} break-words`}>{r.material_code || '—'}</td>
                       <td className={td}>{r.unit}</td>
                       <td className={num}>{fmtQty(r.opening)}</td>
                       <td className={num}>{fmtQty(r.purchased)}</td>
