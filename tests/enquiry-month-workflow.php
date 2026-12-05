@@ -17,4 +17,5 @@ $_SESSION['uid']=(int)db()->lastInsertId();
 foreach(['migrate_material_categories','migrate_production_status','migrate_dispatch_fields','migrate_client_categories','migrate_crm','migrate_material_media','migrate_material_color','migrate_material_identity','migrate_material_size','migrate_material_code_identity','migrate_roles_assignment','migrate_user_views','migrate_enquiries','migrate_operations'] as $migration)$migration();
 require __DIR__.'/enquiry-month.php';
 require __DIR__.'/contact-city.php';
-echo "CRM city and received-month integration checks passed.\n";
+require __DIR__.'/enquiry-create.php';
+echo "CRM city and enquiry inbox integration checks passed.\n";

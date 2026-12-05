@@ -1,10 +1,11 @@
 import {Fragment,useCallback,useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
-import {CircleCheck,Eye} from 'lucide-react';
+import {CircleCheck,Eye,Plus} from 'lucide-react';
 import {enquiriesApi} from '../../api/client';
 import {useAuth} from '../../auth/AuthContext';
 import {useToast} from '../../components/Toast';
 import Modal from '../../components/Modal';
+import EnquiryForm from './EnquiryForm';
 import Pagination from '../../components/Pagination';
 import {Field,Choice,HistoryTable,PriorityButtons,useCrmLookups,fmtAt,indiaNow} from './CrmShared';
 import {inputCls,theadCls,tableWrap} from '../../components/table';
@@ -45,14 +46,15 @@ export default function EnquiriesPage(){
  const {canCreateSales}=useAuth();
  const [result,setResult]=useState(null),[view,setView]=useState('pending'),[search,setSearch]=useState(''),[q,setQ]=useState(''),[source,setSource]=useState(''),[city,setCity]=useState(''),[assigned,setAssigned]=useState(''),[month,setMonth]=useState(''),[page,setPage]=useState(1),[error,setError]=useState(''),[selected,setSelected]=useState(null),[loadingDetail,setLoadingDetail]=useState(false),[qualify,setQualify]=useState(false),[filters,setFilters]=useState({cities:[],sources:[]});
  const look=useCrmLookups();const request=useRef(0);
+ const [adding,setAdding]=useState(false),[revision,setRevision]=useState(0);
  const [loading,setLoading]=useState(true),[listFailed,setListFailed]=useState(false);
  useEffect(()=>{const t=setTimeout(()=>{setQ(search);setPage(1);},300);return()=>clearTimeout(t);},[search]);
- const load=useCallback(async()=>{const seq=++request.current;setError('');setLoading(true);setListFailed(false);try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,month,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current){setListFailed(true);setError(e.status>=500?'Unable to load enquiries.':e.message);}}finally{if(seq===request.current)setLoading(false);}},[view,q,source,city,assigned,month,page]);
+ const load=useCallback(async()=>{const seq=++request.current;setError('');setLoading(true);setListFailed(false);try{const r=await enquiriesApi.list({view,q,source_name:source,city,followup_by_id:assigned,month,page,month_counts:1});if(seq===request.current)setResult(r);}catch(e){if(seq===request.current){setListFailed(true);setError(e.status>=500?'Unable to load enquiries.':e.message);}}finally{if(seq===request.current)setLoading(false);}},[view,q,source,city,assigned,month,page,revision]);
  useEffect(()=>{load();return()=>{request.current++;};},[load]);
- useEffect(()=>{enquiriesApi.filters().then(r=>setFilters(r.data)).catch(()=>{});},[]);
+ useEffect(()=>{enquiriesApi.filters().then(r=>setFilters(r.data)).catch(()=>{});},[revision]);
  const open=async (id,update=false)=>{setLoadingDetail(true);setError('');try{const r=await enquiriesApi.get(id);setSelected(r.data);setQualify(update&&!r.data.contact_id&&!r.data.lead_id);}catch(e){setError(e.message);}finally{setLoadingDetail(false);}};
  const filter=setter=>value=>{setter(value);setPage(1);};
- return <div className="w-full min-w-0 space-y-2.5"><nav aria-label="Enquiry views" className="flex flex-wrap gap-1.5">{views.map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>{setView(key);setPage(1);}} className={`inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs font-semibold shadow-sm transition ${viewColors[key]} ${view===key?'ring-2 ring-brand-600 ring-offset-1':'hover:brightness-95'}`}>{label} <span className="ml-1 inline-flex min-w-6 justify-center rounded-full bg-white/80 px-1.5 text-xs tabular-nums">{result?.view_counts?.[key]??'…'}</span></button>)}</nav>
+ return <div className="w-full min-w-0 space-y-2.5">{canCreateSales&&<div className="flex justify-end"><button type="button" onClick={()=>setAdding(true)} className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white"><Plus size={16}/>Add Enquiry</button></div>}<nav aria-label="Enquiry views" className="flex flex-wrap gap-1.5">{views.map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>{setView(key);setPage(1);}} className={`inline-flex min-h-8 items-center rounded-md border px-2 py-1 text-xs font-semibold shadow-sm transition ${viewColors[key]} ${view===key?'ring-2 ring-brand-600 ring-offset-1':'hover:brightness-95'}`}>{label} <span className="ml-1 inline-flex min-w-6 justify-center rounded-full bg-white/80 px-1.5 text-xs tabular-nums">{result?.view_counts?.[key]??'…'}</span></button>)}</nav>
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><input aria-label="Search enquiries" placeholder="Search name, mobile, campaign…" value={search} onChange={e=>setSearch(e.target.value)} className={inputCls()}/><Choice label="Enquiry source filter" value={source} onChange={filter(setSource)} values={[{value:'',label:'All sources'},...filters.sources.map(x=>({value:x,label:x}))]}/><Choice label="Enquiry city filter" value={city} onChange={filter(setCity)} values={[{value:'',label:'All cities'},...filters.cities.map(x=>({value:x,label:x}))]}/><Choice label="Follow-up By filter" value={assigned} onChange={filter(setAssigned)} values={[{value:'',label:'All team members'},...look.users.filter(u=>['Admin','Sales'].includes(u.role)).map(u=>({value:u.id,label:u.name}))]}/>
    <Choice label="Received month filter" value={month} onChange={filter(setMonth)} values={[
      {value:'',label:'All months'},
@@ -115,6 +117,7 @@ export default function EnquiriesPage(){
      <Pagination {...result} setPage={setPage}/>
    </div>
  </> : null}
+ {adding&&<EnquiryForm sources={filters.sources} onClose={()=>setAdding(false)} onSaved={()=>{setAdding(false);setSearch('');setQ('');setSource('');setCity('');setAssigned('');setMonth('');setView('new');setPage(1);setRevision(value=>value+1);}}/>}
  {selected&&!qualify&&<Modal open wide="xl" title={`Enquiry · ${selected.name}`} onClose={()=>setSelected(null)} footer={<><button onClick={()=>setSelected(null)} className="btn-dismiss px-4 py-2">Close</button>{canCreateSales&&!selected.contact_id&&!selected.lead_id&&<button onClick={()=>setQualify(true)} className="rounded-lg bg-brand-600 px-4 py-2 text-white">Record Follow-up</button>}{selected.contact_id&&<Link to={selected.lead_id?`/leads/all`:`/contacts/${selected.contact_id}`} className="rounded-lg bg-brand-600 px-4 py-2 text-white">Open {selected.lead_id?'Leads':'Contact'}</Link>}</>}>
  <div className="mb-5 grid gap-3 sm:grid-cols-2">{[['Name',selected.name],['Mobile',selected.mobile],['Email',selected.email],['City',selected.city],['Source',selected.source_name],['Enquiry ID',selected.external_id],['Received',fmtAt(selected.enquiry_at)],['Status',selected.inbox_status],...details.map(([k,l])=>[l,selected.source_data?.[k]])].map(([label,value])=><div key={label}><p className="text-xs text-gray-500">{label}</p><p className="whitespace-pre-wrap font-medium">{value||'—'}</p></div>)}</div>
  {!selected.contact_id&&selected.matches?.length>0&&<p className="mb-3 rounded-lg bg-amber-50 p-3">Existing contact match: {selected.matches.map(m=>m.name).join(', ')}. Qualification will use an existing Contact.</p>}{selected.repeat_enquiries?.length>0&&<p className="mb-4 text-amber-800">{selected.repeat_enquiries.length} other enquiries have the same mobile or email.</p>}<h2 className="mb-2 font-semibold">Follow-up History</h2><HistoryTable rows={selected.history}/></Modal>}

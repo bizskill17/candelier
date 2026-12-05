@@ -58,7 +58,7 @@ jobs:
           TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test_job_work;charset=utf8mb4
         run: php tests/job-work-workflow.php
 
-      - name: Test CRM city and received-month filters
+      - name: Test CRM city and enquiry inbox workflows
         env:
           TEST_DB_DSN: mysql:host=127.0.0.1;port=33306;dbname=candelier_test_inbox;charset=utf8mb4
         run: php tests/enquiry-month-workflow.php

@@ -4,6 +4,42 @@ function enquiry_mobile($value): ?string {$n=preg_replace('/\D/','',(string)$val
 function enquiry_sync_auth(string $token): void {
  $s=db_one('SELECT * FROM enquiry_integration WHERE id=1');if(!$s||!$s['is_enabled']||strlen($token)!==64||!hash_equals((string)$s['token_hash'],hash('sha256',$token)))throw new ApiError('Invalid or disabled sheet connection.',401);
 }
+function enquiry_create(array $in): array {
+ require_roles(['Admin','Sales']);
+ $fields=['name'=>150,'mobile'=>40,'email'=>150,'city'=>100,'source_name'=>100,'campaign'=>150,'project_type'=>150,'budget'=>150,'timeline'=>150,'qty'=>9];
+ $values=[];$errors=[];
+ foreach($fields as $field=>$max){
+  $value=$in[$field]??'';
+  if(!is_scalar($value)&&$value!==null){$errors[$field]='Enter a plain value.';$value='';}
+  $values[$field]=trim((string)$value);
+  if(mb_strlen($values[$field])>$max)$errors[$field]="Keep this field under $max characters.";
+ }
+ if($values['name']==='')$errors['name']='Enter the name.';
+ $digits=preg_replace('/\D/','',$values['mobile']);$mobile=enquiry_mobile($values['mobile']);
+ if(!$mobile||!preg_match('/^[+0-9\s().-]+$/D',$values['mobile'])||strlen($digits)<10||strlen($digits)>15)$errors['mobile']='Enter a valid mobile number using 10 to 15 digits.';
+ if($values['email']!==''&&!filter_var($values['email'],FILTER_VALIDATE_EMAIL))$errors['email']='Enter a valid email address.';
+ if($values['qty']!==''&&!preg_match('/^[1-9][0-9]{0,8}$/D',$values['qty']))$errors['qty']='Enter a whole quantity greater than zero.';
+ $key=$in['request_key']??'';
+ if(!is_string($key)||!preg_match('/^[a-zA-Z0-9-]{10,64}$/D',$key))$errors['request_key']='Reopen the form and try again.';
+ if($errors)throw new ApiError('Please correct the highlighted fields.',422,$errors);
+ $values['mobile']=$mobile;$values['source_name']=$values['source_name']?:'Manual';
+ $hash=hash('sha256',json_encode($values,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));$external='manual:'.strtolower($key);
+ // Share the ingestion lock with sheet sync; a retried Save must return the original enquiry.
+ $lock='enquiry_ingest_'.substr(hash('sha256',(string)db_value('SELECT DATABASE()')),0,20);
+ if(!db_value('SELECT GET_LOCK(?,5)',[$lock]))throw new ApiError('Another enquiry is being saved. Please try again.',503);
+ try{
+  $prior=db_one('SELECT id,source_hash FROM enquiries WHERE BINARY external_id=BINARY ?',[$external]);
+  if($prior){
+   if(!hash_equals($prior['source_hash'],$hash))throw new ApiError('This Save request was already used. Reopen the form for another enquiry.',409);
+   return ['data'=>enquiry_find((int)$prior['id']),'message'=>'Enquiry already saved.'];
+  }
+  $at=now();$data=array_fill_keys(ENQUIRY_FIELDS,'');
+  foreach(['full_name'=>'name','phone_number'=>'mobile','email'=>'email','city'=>'city','platform'=>'source_name','campaign_name'=>'campaign','project_type'=>'project_type','approximate_customization__chandelier_budget'=>'budget','project_timeline'=>'timeline','how_many_customized_chandeliers_do_you_require?'=>'qty'] as $target=>$field)$data[$target]=$values[$field];
+  $data['id']=$external;$data['created_time']=$at;
+  db()->prepare('INSERT INTO enquiries(external_id,source_data,source_hash,name,mobile,email,city,source_name,enquiry_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')->execute([$external,json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$hash,$values['name'],$mobile,$values['email']?:null,$values['city']?:null,$values['source_name'],$at,$at,$at]);
+  return ['data'=>enquiry_find((int)db()->lastInsertId()),'message'=>'Enquiry added.'];
+ }finally{db_value('SELECT RELEASE_LOCK(?)',[$lock]);}
+}
 function enquiry_sync(array $in): array {
  $s=db_one('SELECT * FROM enquiry_integration WHERE id=1');
  if(($in['spreadsheet_id']??'')!==$s['spreadsheet_id']||($in['tab_name']??'')!==$s['tab_name'])throw new ApiError('This connection is restricted to the configured spreadsheet and tab.',403);
@@ -17,6 +53,7 @@ function enquiry_sync(array $in): array {
  if(!is_array($raw))throw new ApiError('Invalid row.',422);$data=[];
  foreach(ENQUIRY_FIELDS as $f){$v=$raw[$f]??'';if(!is_scalar($v)&&$v!==null)throw new ApiError('Fields must contain plain values.',422);$data[$f]=trim((string)$v);if(mb_strlen($data[$f])>4000)throw new ApiError('A source field exceeds 4000 characters.',422);}
  $external=$data['id'];if($external===''||mb_strlen($external)>150)throw new ApiError('Missing or invalid enquiry id.',422);
+ if(str_starts_with(strtolower($external),'manual:'))throw new ApiError('Manual enquiries cannot be changed by sheet sync.',422);
  $name=crm_text($data['full_name'],150);$email=crm_text($data['email'],150);$city=crm_text($data['city'],100);$mobile=enquiry_mobile($data['phone_number']);
  if(!$name)throw new ApiError('Missing full_name.',422);if(!$mobile&&!$email)throw new ApiError('Provide a valid phone number or email.',422);if($email&&!filter_var($email,FILTER_VALIDATE_EMAIL))throw new ApiError('Invalid email address.',422);
  $at=null;if($data['created_time']!==''){try{$at=(new DateTimeImmutable($data['created_time']))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d H:i:s');}catch(Throwable $e){throw new ApiError('Invalid created_time.',422);}}
@@ -127,6 +164,7 @@ function enquiries_route(string $method,array $parts): void {
  if($first==='request-sync'&&$method==='POST'){require_admin();db()->exec('UPDATE enquiry_integration SET full_sync_requested=1 WHERE id=1');json_out(['message'=>'Full sync requested. The next Google trigger will restart from row 2. For immediate sync, use Candelier → Sync Now in the sheet.']);return;}
  if($first==='sync-history'&&$method==='GET'){ $r=['data'=>db_all('SELECT * FROM enquiry_sync_runs ORDER BY id DESC LIMIT 10')];foreach($r['data']as &$row){$row['errors']=json_decode($row['errors_json'],true);unset($row['errors_json'],$row['request_key']);}json_out($r);return;}
  if($first===''&&$method==='GET'){json_out(enquiry_list());return;}
+ if($first===''&&$method==='POST'){json_out(enquiry_create(request_body()),201);return;}
  if(ctype_digit($first)&&($parts[1]??'')==='followups'&&$method==='POST'){json_out(enquiry_followup((int)$first,request_body()));return;}
  if(ctype_digit($first)&&count($parts)===1&&$method==='GET'){json_out(['data'=>enquiry_find((int)$first)]);return;}
  throw new ApiError('Not found.',404);
