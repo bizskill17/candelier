@@ -86,7 +86,13 @@ function contact_list(): array {
     $counts=crm_view_counts('crm_contact_current c',$filters,$w,$p);
     if(isset($filters[$view]))$w[]=$filters[$view];
     $sort=$view==='updated-today'?'c.updated_at DESC,c.id DESC':'c.name,c.id';
-    $result=crm_page('SELECT c.* FROM crm_contact_current c'.($w?' WHERE '.implode(' AND ',$w):'').' ORDER BY '.$sort,$p);
+    $sql='SELECT c.* FROM crm_contact_current c'.($w?' WHERE '.implode(' AND ',$w):'').' ORDER BY '.$sort;
+    if ($view === 'all' && ($_GET['all_rows'] ?? '') === '1') {
+        $rows = db_all($sql, $p);
+        $result = ['data'=>$rows, 'total'=>count($rows), 'page'=>1, 'pages'=>1, 'per_page'=>count($rows)];
+    } else {
+        $result = crm_page($sql, $p);
+    }
     $result['view_counts']=$counts;$result['data']=array_map('crm_visible_contact',$result['data']);return $result;
 }
 function contact_find(int $id): array {
