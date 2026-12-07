@@ -6,7 +6,42 @@ const control = 'inline-flex items-center justify-center gap-2 rounded-lg border
 export default function InventoryPhotoViewer({ src, title, details, onClose }) {
   const dialog = useRef(null);
   const viewport = useRef(null);
-  const [zoom, setZoom] = useState(100);
+  const [{ zoom, x, y }, setView] = useState({ zoom: 100, x: 0, y: 0 });
+  const drag = useRef(null);
+
+  function bounded(value, dimension, zoom) {
+    const limit = Math.max(0, dimension * (zoom / 100 - 1) / 2);
+    return Math.min(limit, Math.max(-limit, value));
+  }
+
+  function zoomBy(step, anchorX = 0, anchorY = 0) {
+    const { clientWidth, clientHeight } = viewport.current;
+    setView(old => {
+      const zoom = Math.max(50, Math.min(300, old.zoom + step));
+      const ratio = zoom / old.zoom;
+      return { zoom,
+        x: bounded(anchorX + (old.x - anchorX) * ratio, clientWidth, zoom),
+        y: bounded(anchorY + (old.y - anchorY) * ratio, clientHeight, zoom),
+      };
+    });
+  }
+
+  function startDrag(event) {
+    if (zoom <= 100 || event.button !== 0 || !event.isPrimary) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+
+  function moveDrag(event) {
+    const last = drag.current;
+    if (!last || last.id !== event.pointerId) return;
+    const dx = event.clientX - last.x, dy = event.clientY - last.y;
+    last.x = event.clientX;
+    last.y = event.clientY;
+    const { clientWidth, clientHeight } = event.currentTarget;
+    setView(old => ({ ...old, x: bounded(old.x + dx, clientWidth, old.zoom),
+      y: bounded(old.y + dy, clientHeight, old.zoom) }));
+  }
   const [message, setMessage] = useState('');
   const [showLink, setShowLink] = useState(false);
   const url = new URL(src, window.location.href).href;
@@ -31,7 +66,9 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
       if (Math.abs(distance) < 12) return;
       const step = distance < 0 ? 25 : -25;
       distance = 0;
-      setZoom(value => Math.max(50, Math.min(300, value + step)));
+      const rect = area.getBoundingClientRect();
+      zoomBy(step, event.clientX - rect.left - rect.width / 2,
+        event.clientY - rect.top - rect.height / 2);
     };
     area.addEventListener('wheel', wheel, { passive: false });
     return () => area.removeEventListener('wheel', wheel);
@@ -82,15 +119,18 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
         <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white" onClick={share}><Share2 size={17}/>Share</button>
         <button type="button" autoFocus onClick={onClose} aria-label="Close photo" className="rounded p-2"><X size={20}/></button>
       </header>
-      <div ref={viewport} className="min-h-0 flex-1 overflow-auto bg-gray-100" tabIndex={0} aria-label="Photo viewing area">
-        <div style={{ width: zoom + '%', height: zoom + '%' }} className="mx-auto">
-          <img src={src} alt={label} className="h-full w-full object-contain"/>
-        </div>
+      <div ref={viewport} className={`min-h-0 flex-1 overflow-hidden bg-gray-100 select-none touch-none ${zoom > 100 ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        onPointerDown={startDrag} onPointerMove={moveDrag}
+        onLostPointerCapture={() => { drag.current = null; }}
+        aria-label="Photo viewing area">
+        <img src={src} alt={label} draggable={false}
+          className="pointer-events-none h-full w-full object-contain"
+          style={{ transform: `translate(${x}px, ${y}px) scale(${zoom / 100})` }}/>
       </div>
       <footer className="flex flex-wrap items-center justify-center gap-3 border-t p-3">
-        <button type="button" className={control} disabled={zoom <= 50} onClick={() => setZoom(z => z - 25)}><ZoomOut size={17}/>Zoom out</button>
+        <button type="button" className={control} disabled={zoom <= 50} onClick={() => zoomBy(-25)}><ZoomOut size={17}/>Zoom out</button>
         <output className="w-14 text-center text-sm font-semibold">{zoom}%</output>
-        <button type="button" className={control} disabled={zoom >= 300} onClick={() => setZoom(z => z + 25)}><ZoomIn size={17}/>Zoom in</button>
+        <button type="button" className={control} disabled={zoom >= 300} onClick={() => zoomBy(25)}><ZoomIn size={17}/>Zoom in</button>
       </footer>
       {message && <p role="status" className="pb-2 text-center text-sm">{message}</p>}
       {showLink && <div className="flex items-center gap-2 px-4 pb-3"><a href={url} target="_blank" rel="noreferrer" className="text-sm text-brand-600">Open photo</a><input readOnly aria-label="Photo link" value={url} onFocus={e=>e.target.select()} className="min-w-0 flex-1 rounded border p-1 text-sm"/></div>}
