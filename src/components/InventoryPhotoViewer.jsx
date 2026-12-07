@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Share2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, Upload, Share2, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 const control = 'inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-40';
 
-export default function InventoryPhotoViewer({ src, title, details, onClose }) {
+export default function InventoryPhotoViewer({ src, title, details, onUpdate, onClose }) {
+  const picker = useRef(null);
+  const [uploading, setUploading] = useState(false);
   const dialog = useRef(null);
   const viewport = useRef(null);
   const [{ zoom, x, y }, setView] = useState({ zoom: 100, x: 0, y: 0 });
@@ -133,6 +135,23 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
     <div className="flex h-[90dvh] flex-col bg-white">
       <header className="flex flex-wrap items-center gap-2 border-b p-3 sm:p-4">
         <div className="mr-auto min-w-0"><h2 className="font-semibold">{title}</h2><p className="text-sm text-gray-600">{details}</p></div>
+        {onUpdate && <>
+          <input ref={picker} type="file" className="hidden" accept="image/jpeg,image/png,image/webp" onChange={async event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            setUploading(true);
+            setMessage('');
+            try {
+              await onUpdate(file);
+              setView({ zoom: 100, x: 0, y: 0 });
+              setShowLink(false);
+              setMessage('Photo updated.');
+            } catch (error) { setMessage(error.message || 'Could not update the photo.'); }
+            finally { setUploading(false); }
+          }}/>
+          <button type="button" className={control} disabled={uploading} onClick={() => picker.current.click()}><Upload size={17}/>{uploading ? 'Uploading…' : 'Update Photo'}</button>
+        </>}
         <button type="button" className={control} onClick={download}><Download size={17}/>Download</button>
         <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white" onClick={share}><Share2 size={17}/>Share</button>
         <button type="button" autoFocus onClick={onClose} aria-label="Close photo" className="rounded p-2"><X size={20}/></button>

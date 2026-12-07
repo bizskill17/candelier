@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import InventoryPhotoViewer from './InventoryPhotoViewer';
 import { createPortal } from 'react-dom';
 import { ImagePlus, X, Loader2 } from 'lucide-react';
-import { itemsApi, imageUrl } from '../api/client';
+import { itemsApi, imageUrl, materialPhotoApi } from '../api/client';
 
 // Shrinks a photo in the browser before upload (longest side max px, JPEG), so uploads stay small.
 export async function shrinkImage(file, max = 1600, quality = 0.85) {
@@ -47,8 +47,14 @@ export function PhotoViewer({ src, title, onClose }) {
 }
 
 // Small photo that opens full size when clicked. Prints as a normal image.
-export function PhotoThumb({ path, title, inventoryDetails, className = 'h-14 w-14' }) {
+export function PhotoThumb({ path, title, inventoryDetails, materialId, onPhotoUpdated, className = 'h-14 w-14' }) {
   const [open, setOpen] = useState(false);
+  async function replacePhoto(file) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Choose a JPG, PNG or WebP image.');
+    const uploaded = await itemsApi.upload(await shrinkImage(file));
+    const saved = await materialPhotoApi(materialId, uploaded.data.path);
+    onPhotoUpdated(saved.data.photo_path);
+  }
   if (!path) return null;
   const src = imageUrl(path);
   return (
@@ -57,7 +63,7 @@ export function PhotoThumb({ path, title, inventoryDetails, className = 'h-14 w-
         <img src={src} alt={title} className="h-full w-full object-contain" loading="lazy" />
       </button>
       {open && (inventoryDetails !== undefined
-        ? <InventoryPhotoViewer src={src} title={title} details={inventoryDetails} onClose={() => setOpen(false)} />
+        ? <InventoryPhotoViewer src={src} title={title} details={inventoryDetails} onUpdate={onPhotoUpdated && replacePhoto} onClose={() => setOpen(false)} />
         : <PhotoViewer src={src} title={title} onClose={() => setOpen(false)} />)}
     </>
   );
