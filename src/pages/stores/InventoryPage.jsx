@@ -116,7 +116,7 @@ export default function InventoryPage() {
                       <td className={`${td} break-words`}>{r.color || '—'}</td>
                       <td className={`${td} break-words`}>{r.size || '—'}</td>
                       <td className={`${td} break-words`}>{r.material_code || '—'}</td>
-                      <td className={`${td} print:hidden`}><PhotoThumb path={r.photo_path || cat.material(r.material_id)?.photo_path} title={cat.labelOf(r.material_id, r)} /></td>
+                      <td className={`${td} print:hidden`}><PhotoThumb path={r.photo_path || cat.material(r.material_id)?.photo_path} title={r.material_name || cat.labelOf(r.material_id, r)} inventoryDetails={[r.color, r.size, r.material_code].filter(Boolean).join(' · ')} /></td>
                       <td className={td}>{r.unit}</td>
                       <td className={num}>{fmtQty(r.opening)}</td>
                       <td className={num}>{fmtQty(r.purchased)}</td>

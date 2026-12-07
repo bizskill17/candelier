@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import InventoryPhotoViewer from './InventoryPhotoViewer';
 import { createPortal } from 'react-dom';
 import { ImagePlus, X, Loader2 } from 'lucide-react';
 import { itemsApi, imageUrl } from '../api/client';
@@ -46,7 +47,7 @@ export function PhotoViewer({ src, title, onClose }) {
 }
 
 // Small photo that opens full size when clicked. Prints as a normal image.
-export function PhotoThumb({ path, title, className = 'h-14 w-14' }) {
+export function PhotoThumb({ path, title, inventoryDetails, className = 'h-14 w-14' }) {
   const [open, setOpen] = useState(false);
   if (!path) return null;
   const src = imageUrl(path);
@@ -55,7 +56,9 @@ export function PhotoThumb({ path, title, className = 'h-14 w-14' }) {
       <button type="button" onClick={() => setOpen(true)} title={title} className={`${className} shrink-0 overflow-hidden rounded-md border border-gray-200 bg-white print:border-gray-400`}>
         <img src={src} alt={title} className="h-full w-full object-contain" loading="lazy" />
       </button>
-      {open && <PhotoViewer src={src} title={title} onClose={() => setOpen(false)} />}
+      {open && (inventoryDetails !== undefined
+        ? <InventoryPhotoViewer src={src} title={title} details={inventoryDetails} onClose={() => setOpen(false)} />
+        : <PhotoViewer src={src} title={title} onClose={() => setOpen(false)} />)}
     </>
   );
 }
