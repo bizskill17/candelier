@@ -9,8 +9,14 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
   const [{ zoom, x, y }, setView] = useState({ zoom: 100, x: 0, y: 0 });
   const drag = useRef(null);
 
-  function bounded(value, dimension, zoom) {
-    const limit = Math.max(0, dimension * (zoom / 100 - 1) / 2);
+  const photo = useRef(null);
+  function bounded(value, dimension, zoom, axis) {
+    const img = photo.current;
+    const area = viewport.current;
+    if (!img?.naturalWidth || !img.naturalHeight || !area) return 0;
+    const fit = Math.min(area.clientWidth / img.naturalWidth, area.clientHeight / img.naturalHeight);
+    const length = axis === 'x' ? img.naturalWidth : img.naturalHeight;
+    const limit = Math.max(0, (length * fit * zoom / 100 - dimension) / 2);
     return Math.min(limit, Math.max(-limit, value));
   }
 
@@ -20,11 +26,23 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
       const zoom = Math.max(50, Math.min(300, old.zoom + step));
       const ratio = zoom / old.zoom;
       return { zoom,
-        x: bounded(anchorX + (old.x - anchorX) * ratio, clientWidth, zoom),
-        y: bounded(anchorY + (old.y - anchorY) * ratio, clientHeight, zoom),
+        x: bounded(anchorX + (old.x - anchorX) * ratio, clientWidth, zoom, 'x'),
+        y: bounded(anchorY + (old.y - anchorY) * ratio, clientHeight, zoom, 'y'),
       };
     });
   }
+
+  useEffect(() => {
+    const area = viewport.current;
+    const observer = new ResizeObserver(() => {
+      setView(old => ({ ...old,
+        x: bounded(old.x, area.clientWidth, old.zoom, 'x'),
+        y: bounded(old.y, area.clientHeight, old.zoom, 'y'),
+      }));
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
 
   function startDrag(event) {
     if (zoom <= 100 || event.button !== 0 || !event.isPrimary) return;
@@ -39,8 +57,8 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
     last.x = event.clientX;
     last.y = event.clientY;
     const { clientWidth, clientHeight } = event.currentTarget;
-    setView(old => ({ ...old, x: bounded(old.x + dx, clientWidth, old.zoom),
-      y: bounded(old.y + dy, clientHeight, old.zoom) }));
+    setView(old => ({ ...old, x: bounded(old.x + dx, clientWidth, old.zoom, 'x'),
+      y: bounded(old.y + dy, clientHeight, old.zoom, 'y') }));
   }
   const [message, setMessage] = useState('');
   const [showLink, setShowLink] = useState(false);
@@ -123,7 +141,7 @@ export default function InventoryPhotoViewer({ src, title, details, onClose }) {
         onPointerDown={startDrag} onPointerMove={moveDrag}
         onLostPointerCapture={() => { drag.current = null; }}
         aria-label="Photo viewing area">
-        <img src={src} alt={label} draggable={false}
+        <img ref={photo} src={src} alt={label} draggable={false}
           className="pointer-events-none h-full w-full object-contain"
           style={{ transform: `translate(${x}px, ${y}px) scale(${zoom / 100})` }}/>
       </div>
