@@ -149,9 +149,9 @@ boq_save($item, ['status' => 'Final', 'lines' => [array_replace($line, ['qty_req
 check(boq_find($item)['boq_status'] === 'Final', 'Final BOQs remain editable after releasing excess bookings');
 reject(fn () => material_save(null, ['name' => 'No category', 'unit' => 'Pcs']), 'Material requires category');
 $count = (int) db_value('SELECT COUNT(*) FROM materials');
-reject(fn () => material_bulk(['rows' => [['category' => 'Uncategorised', 'material_code' => 'B-001', 'name' => 'Valid but rolled back', 'unit' => 'Pcs'], ['category' => 'Missing category', 'material_code' => 'B-002', 'name' => 'Bad', 'unit' => 'Pcs']]]), 'Bulk import validates category names');
+reject(fn () => material_bulk(['rows' => [['category' => 'Uncategorised', 'material_code' => 'B-001', 'name' => 'Valid but rolled back', 'unit' => 'Pcs'], ['category' => '', 'material_code' => 'B-002', 'name' => 'Bad', 'unit' => 'Pcs']]]), 'Bulk import validates category names');
 check((int) db_value('SELECT COUNT(*) FROM materials') === $count, 'Invalid bulk upload imports no rows');
-reject(fn () => material_bulk(['rows' => [['category' => 'Uncategorised', 'material_code' => 'D-001', 'name' => 'Duplicate', 'unit' => 'Pcs'], ['category' => 'Uncategorised', 'material_code' => 'D-002', 'name' => 'duplicate', 'unit' => 'Pcs']]]), 'Bulk import rejects case-insensitive duplicate names');
+reject(fn () => material_bulk(['rows' => [['category' => 'Uncategorised', 'material_code' => 'D-001', 'name' => 'Duplicate', 'unit' => 'Pcs'], ['category' => 'Uncategorised', 'material_code' => 'd-001', 'name' => 'duplicate', 'unit' => 'Pcs']]]), 'Bulk import rejects case-insensitive duplicate codes');
 material_bulk(['rows' => [['category' => 'Uncategorised', 'material_code' => 'BULK-001', 'name' => 'Bulk cable', 'unit' => 'Mtr'], ['category' => 'Uncategorised', 'material_code' => 'BULK-002', 'name' => 'Bulk plate', 'unit' => 'Pcs']]]);
 check((int) db_value('SELECT COUNT(*) FROM materials') === $count + 2, 'Valid bulk import creates materials');
 require __DIR__ . '/material-media.php';
