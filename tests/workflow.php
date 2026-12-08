@@ -77,6 +77,8 @@ migrate_material_size();
 migrate_material_code_identity();
 migrate_roles_assignment();
 migrate_roles_assignment();
+require_once $root.'/api/handlers/whatsapp.php';
+migrate_whatsapp();
 require __DIR__ . '/crm.php';
 $pdo->exec('ALTER TABLE users DROP COLUMN allowed_views');
 migrate_user_views();

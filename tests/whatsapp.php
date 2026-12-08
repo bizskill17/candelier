@@ -1,5 +1,4 @@
 <?php
-require $root.'/api/handlers/whatsapp.php';migrate_whatsapp();
 $_SESSION['uid']=$crmActor;
 wa_save_settings(['api_key'=>'isolated-test-key','phone_id'=>'123456789']);
 check(!str_contains(json_encode(wa_settings()),'isolated-test-key'),'WhatsApp settings never expose API key');
