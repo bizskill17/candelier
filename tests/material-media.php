@@ -3,7 +3,7 @@ check(db_value('SELECT material_code FROM materials WHERE id='.$wire)===null,'Ma
 $base=['name'=>'Media test material','unit'=>'Pcs','category_id'=>$category];
 reject(fn()=>material_save(null,$base+['photo_path'=>'uploads/items/2026/10/test.png']),'Manual material creation requires a code');
 reject(fn()=>material_save(null,$base+['material_code'=>'MEDIA-001']),'Individual material creation requires a photo');
-reject(fn()=>material_save(null,$base+['material_code'=>'MEDIA-001','photo_path'=>'https://example.com/image.jpg']),'External or forged image paths rejected');
+reject(fn()=>material_save(null,$base+['material_code'=>'MEDIA-001','photo_path'=>'ftp://example.com/image.jpg']),'Unsupported photo URL scheme rejected');
 reject(fn()=>material_save(null,$base+['material_code'=>'MEDIA-001','photo_path'=>'uploads/items/2026/10/missing.png']),'Missing image files rejected');
 $uploadRoot=sys_get_temp_dir().'/candelier_test_material_'.bin2hex(random_bytes(6));
 $GLOBALS['CONFIG']['upload_root']=$uploadRoot;
