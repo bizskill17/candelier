@@ -1,12 +1,14 @@
-name: Refresh WhatsApp delivery statuses
+name: Legacy WhatsApp refresh (manual only)
+# Current WordPress plugin schedules candelier_whatsapp_refresh hourly locally.
+# This FTP job belongs to candelier.bizskilledu.com, not system.ladecore.in.
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
-  workflow_run:
-    workflows: [Deploy Candelier to Hostinger]
-    types: [completed]
-    branches: [main]
+    inputs:
+      confirm_legacy_refresh:
+        description: 'Refresh retired candelier.bizskilledu.com (NOT system.ladecore.in)'
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: inputs.confirm_legacy_refresh == true
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

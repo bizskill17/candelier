@@ -1,9 +1,13 @@
-name: Deploy Candelier to Hostinger
+name: Deploy legacy standalone Candelier (manual only)
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm_legacy_deployment:
+        description: 'Deploy retired candelier.bizskilledu.com (NOT system.ladecore.in)'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +18,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: inputs.confirm_legacy_deployment == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
