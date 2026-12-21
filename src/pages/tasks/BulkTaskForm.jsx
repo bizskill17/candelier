@@ -5,7 +5,7 @@ import SearchSelect from '../../components/SearchSelect';
 import { today } from '../../lib/util';
 import { downloadTaskTemplate, readTaskWorkbook } from './taskWorkbook';
 
-const input='w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100';
+const input='w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100';
 const button='inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50';
 const primary='rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50';
 const key=()=>globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -77,30 +77,30 @@ export default function BulkTaskForm({ users, user, onCancel, onSaved }) {
     } finally {setBusy(false);}
   }
   const fieldError=(r,f)=>errors[r.key]?.[f] && <p className="mt-1 text-xs text-red-600">{errors[r.key][f]}</p>;
-  return <form onSubmit={save} className="mx-auto max-w-6xl space-y-5 rounded-xl border bg-white p-5">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="text-lg font-semibold">Bulk Task Entry</h2><p className="text-sm text-gray-600">Enter multiple tasks or import an Excel template.</p></div>
+  return <form onSubmit={save} className="mx-auto max-w-6xl space-y-3 rounded-xl border bg-white p-3 sm:p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-base font-semibold">Bulk Task Entry</h2>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={downloadTaskTemplate} disabled={busy}><Download size={16}/> Download Template</button>
         <button type="button" className={button} onClick={()=>fileRef.current?.click()} disabled={busy}><Upload size={16}/> Upload Excel</button>
         <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={e=>upload(e.target.files?.[0])}/>
       </div>
     </div>
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-sm font-medium">Date *<input type="date" required className={input+' mt-1'} value={date} disabled={busy} onChange={e=>setDate(e.target.value)}/></label>
       <div className="text-sm font-medium">Assigned By<p className="mt-1 rounded-lg bg-gray-100 px-3 py-2 font-normal">{user?.name || '—'}</p></div>
     </div>
     {message && <p role="status" className="rounded-lg border bg-blue-50 p-3 text-sm">{message}</p>}
     <div className="overflow-auto rounded-xl border border-blue-200">
       <table className="w-full min-w-[850px] text-sm">
-        <thead><tr>{['#','Task *','Assigned To *','Due Date *','Notes','Action'].map(h=><th key={h} className="bg-brand-600 px-3 py-2 text-left text-white">{h}</th>)}</tr></thead>
+        <thead><tr>{['#','Task *','Assigned To *','Due Date *','Notes','Action'].map(h=><th key={h} className="bg-brand-600 px-2 py-1.5 text-left text-white">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r,i)=><tr key={r.key} className="border-b border-blue-100 align-top">
-          <td className="p-3">{i+1}</td>
-          <td className="w-[30%] p-2"><textarea rows={2} aria-label={'Task row '+(i+1)} className={input} value={r.task} disabled={busy} onChange={e=>change(r.key,'task',e.target.value)}/>{fieldError(r,'task')}</td>
-          <td className="w-[22%] p-2"><SearchSelect aria-label={'Assigned To row '+(i+1)} options={options} value={r.assigned_to} disabled={busy} onChange={v=>change(r.key,'assigned_to',v)} placeholder="Select user" error={!!errors[r.key]?.assigned_to}/>{fieldError(r,'assigned_to')}</td>
-          <td className="w-[19%] p-2"><input type="date" aria-label={'Due Date row '+(i+1)} className={input} value={r.due_date} disabled={busy} onChange={e=>change(r.key,'due_date',e.target.value)}/>{fieldError(r,'due_date')}</td>
-          <td className="w-[23%] p-2"><textarea rows={2} aria-label={'Notes row '+(i+1)} className={input} value={r.notes} disabled={busy} onChange={e=>change(r.key,'notes',e.target.value)}/>{fieldError(r,'notes')}</td>
-          <td className="p-2"><button type="button" title="Remove row" aria-label={'Remove row '+(i+1)} className="rounded p-2 text-red-600 hover:bg-red-50" disabled={busy} onClick={()=>setRows(old=>old.length===1?[blank()]:old.filter(x=>x.key!==r.key))}><Trash2 size={17}/></button></td>
+          <td className="px-2 py-2">{i+1}</td>
+          <td className="w-[30%] p-1.5"><textarea rows={1} aria-label={'Task row '+(i+1)} className={input} value={r.task} disabled={busy} onChange={e=>change(r.key,'task',e.target.value)}/>{fieldError(r,'task')}</td>
+          <td className="w-[22%] p-1.5"><SearchSelect aria-label={'Assigned To row '+(i+1)} compact options={options} value={r.assigned_to} disabled={busy} onChange={v=>change(r.key,'assigned_to',v)} placeholder="Select user" error={!!errors[r.key]?.assigned_to}/>{fieldError(r,'assigned_to')}</td>
+          <td className="w-[19%] p-1.5"><input type="date" aria-label={'Due Date row '+(i+1)} className={input} value={r.due_date} disabled={busy} onChange={e=>change(r.key,'due_date',e.target.value)}/>{fieldError(r,'due_date')}</td>
+          <td className="w-[23%] p-1.5"><textarea rows={1} aria-label={'Notes row '+(i+1)} className={input} value={r.notes} disabled={busy} onChange={e=>change(r.key,'notes',e.target.value)}/>{fieldError(r,'notes')}</td>
+          <td className="p-1"><button type="button" title="Remove row" aria-label={'Remove row '+(i+1)} className="rounded p-1.5 text-red-600 hover:bg-red-50" disabled={busy} onClick={()=>setRows(old=>old.length===1?[blank()]:old.filter(x=>x.key!==r.key))}><Trash2 size={17}/></button></td>
           {errors[r.key]?.general && <td className="p-2 text-red-600">{errors[r.key].general}</td>}
         </tr>)}</tbody>
       </table>
