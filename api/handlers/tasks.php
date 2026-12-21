@@ -42,9 +42,16 @@ function task_permission(string $key): void
 
 function task_select(): string
 {
-    return 'SELECT t.*, a.name AS assigned_by_name, b.name AS assigned_to_name, c.name AS completed_by_name
+    return "SELECT t.*, a.name AS assigned_by_name, b.name AS assigned_to_name, c.name AS completed_by_name,
+            last_action.created_at AS last_update_at,
+            CASE WHEN last_action.action='Completed' THEN 'Completed'
+                 ELSE JSON_UNQUOTE(JSON_EXTRACT(last_action.details, '$.status.to')) END AS last_update_status,
+            NULLIF(JSON_UNQUOTE(JSON_EXTRACT(last_action.details, '$.remarks')), 'null') AS last_update_remarks
         FROM task_records t LEFT JOIN users a ON a.id=t.assigned_by
-        LEFT JOIN users b ON b.id=t.assigned_to LEFT JOIN users c ON c.id=t.completed_by';
+        LEFT JOIN users b ON b.id=t.assigned_to LEFT JOIN users c ON c.id=t.completed_by
+        LEFT JOIN task_actions last_action ON last_action.id=(
+            SELECT MAX(la.id) FROM task_actions la WHERE la.task_id=t.id AND la.action IN ('Progress Update','Completed')
+        )";
 }
 
 function task_find(int $id): array
