@@ -61,7 +61,33 @@ function inventory_rows(?int $materialId = null, string $q = ''): array
 
 function inventory_list(): array
 {
-    $rows = inventory_rows((int) ($_GET['material_id'] ?? 0) ?: null, trim($_GET['q'] ?? ''));
+    $rows = inventory_rows((int) ($_GET['material_id'] ?? 0) ?: null, (($_GET['only'] ?? '') === 'no-stock' ? '' : trim($_GET['q'] ?? '')));
+    if (($_GET['only'] ?? '') === 'no-stock') {
+        $grouped = [];
+        foreach ($rows as $row) {
+            $id = $row['material_id'];
+            if (!isset($grouped[$id])) {
+                $grouped[$id] = $row;
+                $grouped[$id]['variants'] = [];
+            } else {
+                foreach (['opening','purchased','samples','issued','damaged','adjusted','in_stock','booked','available'] as $field)
+                    $grouped[$id][$field] += $row[$field];
+            }
+            $grouped[$id]['variants'][] = ['id'=>$row['id'], 'spec_text'=>$row['spec_text']];
+        }
+        $params = [];
+        $where = ['NOT EXISTS (SELECT 1 FROM material_variants v WHERE v.material_id=m.id)'];
+        if (!empty($_GET['material_id'])) { $where[] = 'm.id=:m'; $params['m'] = (int) $_GET['material_id']; }
+        $q = trim((string) ($_GET['q'] ?? ''));
+        if ($q !== '') { $where[] = '(m.name LIKE :q1 OR m.material_code LIKE :q2)'; $params['q1'] = "%$q%"; $params['q2'] = "%$q%"; }
+        $missing = db_all('SELECT m.id AS material_id, m.name AS material_name, m.color, m.size, m.material_code, m.photo_path, m.unit FROM materials m WHERE '.implode(' AND ', $where).' ORDER BY m.sort_order,m.name', $params);
+        foreach ($missing as $m) {
+            $m['material_id'] = (int) $m['material_id'];
+            $grouped[$m['material_id']] = $m + ['id'=>null, 'spec_text'=>'', 'opening'=>0, 'purchased'=>0, 'issued'=>0, 'damaged'=>0, 'in_stock'=>0, 'booked'=>0, 'available'=>0, 'variants'=>[]];
+        }
+        $out = array_values(array_filter($grouped, fn($row) => round((float)$row['in_stock'], 3) <= 0 && ($q === '' || mb_stripos($row['material_name'], $q) !== false || mb_stripos($row['material_code'] ?? '', $q) !== false)));
+        return ['data'=>$out, 'total'=>count($out)];
+    }
     $summary = ['sample_reviews'=>(int)db_value('SELECT COUNT(*) FROM sample_legacy_review WHERE resolved_at IS NULL'),'specs' => count($rows), 'in_stock' => 0, 'zero' => 0, 'booked' => 0, 'low' => 0];
     $out = [];
     $only = $_GET['only'] ?? '';
