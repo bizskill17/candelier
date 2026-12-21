@@ -59,7 +59,7 @@ export default function TasksPage() {
     return (!assignee || String(row.assigned_to) === String(assignee)) && (!assigner || String(row.assigned_by) === String(assigner)) && (!due || row.due_date === due) && (section !== 'master' || status === 'All' || row.status === status);
   }), [rows,q,section,assignee,assigner,due,status]);
   async function remove(row) {
-    if (busy || !window.confirm('Delete this task? Its action history will be kept.')) return;
+    if (busy || !window.confirm('Delete this task and its action history? This cannot be undone.')) return;
     setBusy(true); setError('');
     try { await tasksApi.remove(row.id); setDetail(null); await load(); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
