@@ -81,7 +81,7 @@ export default function BulkTaskForm({ users, user, onCancel, onSaved }) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-semibold">Bulk Task Entry</h2>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} onClick={downloadTaskTemplate} disabled={busy}><Download size={16}/> Download Template</button>
+        <button type="button" className={button} onClick={()=>downloadTaskTemplate(users)} disabled={busy || !options.length}><Download size={16}/> Download Template</button>
         <button type="button" className={button} onClick={()=>fileRef.current?.click()} disabled={busy}><Upload size={16}/> Upload Excel</button>
         <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={e=>upload(e.target.files?.[0])}/>
       </div>
