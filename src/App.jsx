@@ -68,7 +68,8 @@ export default function App() {
           <Route path="material-in/*" element={<DocsPage key="material-in" type="material-in" />} />
           <Route path="material-issue/*" element={<DocsPage key="material-issue" type="material-issue" />} />
           <Route path="damage/*" element={<DocsPage key="damage" type="damage" />} />
-          <Route path="inventory" element={<InventoryPage />} />
+          <Route path="inventory" element={<InventoryPage key="inventory" />} />
+          <Route path="no-stock" element={<InventoryPage key="no-stock" noStock />} />
           <Route path="material-categories" element={<MasterPage key="material_categories" module={mod('material_categories')} />} />
           <Route path="materials" element={<MaterialsPage />} />
           <Route path="item-fields" element={<ItemFieldsPage />} />

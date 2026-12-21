@@ -4,7 +4,7 @@ import { fmtDate, fmtQty, today } from './util';
 
 const WIDTH = 1754, HEIGHT = 1240, MARGIN = 48;
 const INK = '#17283d', BLUE = '#2951d9', BORDER = '#b9cee9';
-const columns = [
+const inventoryColumns = [
   ['Material Category', 'category_name', 150],
   ['Material', 'material_name', 225],
   ['Color', 'color', 100],
@@ -81,7 +81,8 @@ function wrap(ctx, value, width) {
 }
 
 /** Download all matching inventory rows with photos, independent of screen pagination. */
-export async function downloadInventoryPdf(rows, { filters = [], asOf = today() } = {}) {
+export async function downloadInventoryPdf(rows, { filters = [], asOf = today(), title = 'Inventory' } = {}) {
+  const columns = title === 'No Stock' ? inventoryColumns.filter(column => ['category_name','material_name','color','size','material_code','photo_path','unit','in_stock'].includes(column[1])) : inventoryColumns;
   if (!rows.length) throw new Error('No inventory rows to download.');
   const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
@@ -92,7 +93,7 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today() 
   const widths = columns.map(column => column[2] / weight * tableWidth);
   const edges = [MARGIN]; widths.forEach(width => edges.push(edges.at(-1) + width));
   ctx.font = '17px Arial';
-  const filterLines = wrap(ctx, filters.filter(Boolean).join('  |  ') || 'All in-stock materials', tableWidth);
+  const filterLines = wrap(ctx, filters.filter(Boolean).join('  |  ') || (title === 'No Stock' ? 'All out-of-stock materials' : 'All in-stock materials'), tableWidth);
   ctx.font = 'bold 17px Arial';
   const headers = columns.map((column, i) => wrap(ctx, column[0], widths[i] - 16));
   const headerHeight = Math.max(...headers.map(lines => lines.length)) * 21 + 20;
@@ -128,9 +129,9 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today() 
     const ctx = page.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = INK; ctx.font = 'bold 32px Arial'; ctx.fillText('Inventory', MARGIN, 76);
+    ctx.fillStyle = INK; ctx.font = 'bold 32px Arial'; ctx.fillText(title, MARGIN, 76);
     ctx.font = '18px Arial'; ctx.fillStyle = '#526277'; ctx.fillText(`As on ${fmtDate(asOf)}`, MARGIN, 108);
-    ctx.textAlign = 'right'; ctx.fillText(`${rows.length} materials in stock`, WIDTH - MARGIN, 108); ctx.textAlign = 'left';
+    ctx.textAlign = 'right'; ctx.fillText(`${rows.length} ${title === 'No Stock' ? 'materials out of stock' : 'materials in stock'}`, WIDTH - MARGIN, 108); ctx.textAlign = 'left';
     ctx.font = '17px Arial'; filterLines.forEach((line, i) => ctx.fillText(line, MARGIN, 137 + i * 21));
     ctx.fillStyle = BLUE; ctx.fillRect(MARGIN, headerTop, tableWidth, headerHeight);
     ctx.font = 'bold 17px Arial'; ctx.fillStyle = '#fff';
@@ -174,5 +175,5 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today() 
     // Keep the page responsive while preparing a large inventory report.
     await new Promise(resolve => setTimeout(resolve, 0));
   }
-  downloadCanvasPdf(pages, WIDTH, HEIGHT, `Inventory-${asOf}.pdf`);
+  downloadCanvasPdf(pages, WIDTH, HEIGHT, `${title.replaceAll(' ', '-')}-${asOf}.pdf`);
 }

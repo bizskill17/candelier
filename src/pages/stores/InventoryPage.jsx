@@ -19,7 +19,7 @@ const td = 'border border-blue-200 px-2.5 py-2 align-top';
 const num = `${td} text-right tabular-nums`;
 
 // Stock per material + specification, worked out from every movement.
-export default function InventoryPage() {
+export default function InventoryPage({ noStock = false }) {
   const cat = useCatalog();
   const { canEdit, canCreateStock } = useAuth();
   const toast = useToast();
@@ -31,6 +31,7 @@ export default function InventoryPage() {
   const [categoryId, setCategoryId] = useState('');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
+  const [chooseHistory, setChooseHistory] = useState(null);
   const [detail, setDetail] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState('');
@@ -38,8 +39,8 @@ export default function InventoryPage() {
   useEffect(() => { const t = setTimeout(() => setQ(search), 300); return () => clearTimeout(t); }, [search]);
   const load = useCallback(async () => {
     setLoading(true); setLoadError('');
-    try { const r = await inventoryApi.list({ material_id: materialId, only: 'instock', q }); setRows((r.data || []).filter(item => Number(item.in_stock) > 0)); setSummary(r.summary); } catch (e) { setLoadError(e.message); } finally { setLoading(false); }
-  }, [materialId, q]);
+    try { const r = await inventoryApi.list({ material_id: materialId, only: noStock ? 'no-stock' : 'instock', q }); setRows((r.data || []).filter(item => noStock || Number(item.in_stock) > 0)); setSummary(r.summary); } catch (e) { setLoadError(e.message); } finally { setLoading(false); }
+  }, [materialId, q, noStock]);
   useEffect(() => { load(); }, [load]);
 
   const materialCategory = (materialId) => cat.materials.find(m => String(m.id) === String(materialId))?.category_id;
@@ -51,13 +52,13 @@ export default function InventoryPage() {
     const g = groups.find((x) => x.material_id === r.material_id);
     if (g) g.rows.push(r); else groups.push({ material_id: r.material_id, name: r.material_name, rows: [r] });
   });
-  const cols = 15;
+  const cols = noStock ? 9 : 15;
   const downloadPdf = async () => {
     if (pdfBusy) return;
     setPdfBusy(true); setPdfError('');
     try {
       await downloadInventoryPdf(filteredRows.map(row => ({ ...row, category_name: categoryName(row.material_id), photo_path: row.photo_path || cat.material(row.material_id)?.photo_path })), {
-        filters: [categoryId && `Category: ${cat.categories.find(c => String(c.id) === String(categoryId))?.name || ''}`,
+        title: noStock ? 'No Stock' : 'Inventory', filters: [categoryId && `Category: ${cat.categories.find(c => String(c.id) === String(categoryId))?.name || ''}`,
           materialId && `Material: ${cat.labelOf(materialId)}`, q && `Search: ${q}`],
       });
     } catch (error) { setPdfError(error.message || 'Unable to download the inventory PDF.'); }
@@ -76,8 +77,8 @@ export default function InventoryPage() {
         <button type="button" onClick={downloadPdf} disabled={pdfBusy || loading || !cat.loaded || Boolean(loadError) || search !== q || !filteredRows.length} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"><Printer size={15} /> {pdfBusy ? 'Preparing PDF…' : 'Print / PDF'}</button>
       </div>
       {pdfError && <p role="alert" className="print:hidden text-sm text-red-600">{pdfError}</p>}
-      <div className="print:hidden text-sm text-gray-600"><b className="text-gray-900">{filteredRows.length}</b> materials in stock</div>
-      <div className="hidden print:block"><h1 className="text-xl font-semibold">Inventory</h1><p className="text-sm text-gray-600">As on {fmtDate(today())}</p></div>
+      <div className="print:hidden text-sm text-gray-600"><b className="text-gray-900">{filteredRows.length}</b> {noStock ? 'materials out of stock' : 'materials in stock'}</div>
+      <div className="hidden print:block"><h1 className="text-xl font-semibold">{noStock ? 'No Stock' : 'Inventory'}</h1><p className="text-sm text-gray-600">As on {fmtDate(today())}</p></div>
 
       {Number(summary?.sample_reviews)>0&&<p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{summary.sample_reviews} materials have historical sample stock awaiting review. Admin can verify and separate them in Sample Inventory.</p>}
       <div className={tableWrap}>
@@ -92,20 +93,20 @@ export default function InventoryPage() {
                 <th className={`${th} w-28`}>Code</th>
                 <th className={`${th} print:hidden w-20`}>Photo</th>
                 <th className={`${th} w-12`}>Unit</th>
-                <th className={`${th} w-20 text-right`}>Opening</th>
+                {!noStock && <><th className={`${th} w-20 text-right`}>Opening</th>
                 <th className={`${th} w-[5.25rem] text-right`}>Purchased</th>
                 <th className={`${th} w-20 text-right`}>Issued</th>
                 <th className={`${th} w-20 text-right`}>Damaged</th>
-                <th className={`${th} w-20 text-right`}>In Stock</th>
-                <th className={`${th} w-20 text-right`}>Blocked</th>
+                </>}<th className={`${th} w-20 text-right`}>In Stock</th>
+                {!noStock && <><th className={`${th} w-20 text-right`}>Blocked</th>
                 <th className={`${th} w-24 text-right`}>Available to Block</th>
-                <th className={`${th} print:hidden w-20 text-center`}>History</th>
+                </>}<th className={`${th} print:hidden w-20 text-center`}>History</th>
               </tr>
             </thead>
             <tbody>
               {loading && rows.length === 0 && [1, 2, 3].map((i) => <tr key={i}><td colSpan={cols} className={td}><div className="h-4 animate-pulse rounded bg-gray-100" /></td></tr>)}
               {!loading && loadError && <tr><td colSpan={cols} className={`${td} py-10 text-center`}><p className="text-red-600">{loadError}</p><button onClick={load} className="mt-2 inline-flex items-center gap-1 text-brand-600 hover:underline"><RefreshCw size={14} /> Try again</button></td></tr>}
-              {!loading && !loadError && filteredRows.length === 0 && <tr><td colSpan={cols} className={`${td} py-14 text-center text-gray-500`}>{q || materialId || categoryId ? 'No in-stock materials match.' : 'No materials currently have positive stock.'}</td></tr>}
+              {!loading && !loadError && filteredRows.length === 0 && <tr><td colSpan={cols} className={`${td} py-14 text-center text-gray-500`}>{q || materialId || categoryId ? 'No materials match.' : 'No materials to display.'}</td></tr>}
               {groups.map((g) => (
                 <Fragment key={g.material_id}>
 
@@ -118,14 +119,14 @@ export default function InventoryPage() {
                       <td className={`${td} break-words`}>{r.material_code || '—'}</td>
                       <td className={`${td} print:hidden`}><PhotoThumb path={r.photo_path || cat.material(r.material_id)?.photo_path} title={r.material_name || cat.labelOf(r.material_id, r)} materialId={r.material_id} onPhotoUpdated={canCreateStock ? path => { setRows(current => current.map(item => String(item.material_id) === String(r.material_id) ? { ...item, photo_path: path } : item)); cat.refresh(); } : undefined} inventoryDetails={[r.color, r.size, r.material_code].filter(Boolean).join(' · ')} /></td>
                       <td className={td}>{r.unit}</td>
-                      <td className={num}>{fmtQty(r.opening)}</td>
+                      {!noStock && <><td className={num}>{fmtQty(r.opening)}</td>
                       <td className={num}>{fmtQty(r.purchased)}</td>
                       <td className={num}>{fmtQty(r.issued)}</td>
                       <td className={num}>{fmtQty(r.damaged)}</td>
-                      <td className={`${num} font-semibold ${r.in_stock <= 0 ? 'text-gray-400' : 'text-gray-900'}`}>{fmtQty(r.in_stock)}</td>
-                      <td className={num}>{r.booked ? fmtQty(r.booked) : '—'}</td>
+                      </>}<td className={`${num} font-semibold ${r.in_stock <= 0 ? 'text-gray-400' : 'text-gray-900'}`}>{fmtQty(r.in_stock)}</td>
+                      {!noStock && <><td className={num}>{r.booked ? fmtQty(r.booked) : '—'}</td>
                       <td className={`${num} font-semibold ${r.available < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmtQty(r.available)}</td>
-                      <td className={`${td} print:hidden text-center`}><button disabled={!canCreateStock} onClick={() => setDetail(r)} aria-label={`History of ${r.material_name} ${r.spec_text}`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"><History size={13} /> Open</button></td>
+                      </>}<td className={`${td} print:hidden text-center`}><button disabled={!canCreateStock || (noStock && !r.variants?.length)} onClick={() => noStock && r.variants.length > 1 ? setChooseHistory(r) : setDetail(noStock ? { ...r, id: r.variants[0].id } : r)} aria-label={`History of ${r.material_name} ${r.spec_text}`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"><History size={13} /> Open</button></td>
                     </tr>
                   ))}
                 </Fragment>
@@ -135,6 +136,7 @@ export default function InventoryPage() {
         </div>
         <Pagination {...pagination} />
       </div>
+      {chooseHistory && <Modal open title="Select material specification" onClose={() => setChooseHistory(null)}><div className="space-y-2">{chooseHistory.variants.map(v => <button key={v.id} className="block text-brand-600" onClick={() => { setDetail({ ...chooseHistory, ...v }); setChooseHistory(null); }}>{v.spec_text || 'Standard'}</button>)}</div></Modal>}
       {detail && <VariantDetail variant={detail} canEdit={canEdit} onClose={() => setDetail(null)} onChanged={load} />}
     </div>
   );

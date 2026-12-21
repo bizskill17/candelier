@@ -86,6 +86,7 @@ export const menu = [
       { key: 'material_categories', label: 'Material Categories', path: '/material-categories', icon: Boxes, description: 'Categories used to organise materials.' },
       { key: 'materials', label: 'Materials', path: '/materials', icon: Boxes, description: 'Materials and their categories.' },
       { key: 'inventory', label: 'Inventory', path: '/inventory', icon: Warehouse, description: 'Stock per material.' },
+      { key: 'no-stock', permissionKey: 'inventory', label: 'No Stock', path: '/no-stock', icon: PackageMinus },
     ],
   },
   {

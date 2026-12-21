@@ -40,6 +40,7 @@ const counters = {
   transporters: master('transporters'),
   'sample-inventory': () => samplesApi.list({ page: 1 }).then(size),
   'sample-issues': () => samplesApi.history({ page: 1 }).then(size),
+  'no-stock': () => inventoryApi.list({ only: 'no-stock' }).then(size),
   inventory: () => inventoryApi.list({ only: 'instock' }).then(r => r.summary?.in_stock ?? size(r)),
   users: master('users'),
 };
