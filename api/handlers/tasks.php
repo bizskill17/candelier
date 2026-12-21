@@ -72,7 +72,7 @@ function task_save(?int $id, array $input): array
     $assignee = (int)($input['assigned_to'] ?? 0);
     if ($task === '' || mb_strlen($task) > 500) $errors['task'] = 'Enter a task of up to 500 characters.';
     if (!valid_date($date)) $errors['task_date'] = 'Enter a valid date.';
-    if ($due !== '' && !valid_date($due)) $errors['due_date'] = 'Enter a valid due date.';
+    if (!valid_date($due)) $errors['due_date'] = 'Enter a valid due date.';
     if ($time !== '' && !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $time)) $errors['due_time'] = 'Enter a valid time.';
     if (mb_strlen($notes) > 5000) $errors['notes'] = 'Keep notes under 5000 characters.';
     $user = $assignee ? db_one('SELECT id,is_active FROM users WHERE id=?', [$assignee]) : null;
@@ -124,10 +124,54 @@ function tasks_route(string $method, array $parts): void
         task_permission('task-action-log');
         json_out(['data'=>db_all('SELECT * FROM task_actions ORDER BY id DESC')]); return;
     }
+    if ($method === 'GET' && $id && count($parts) === 2 && $parts[1] === 'history') {
+        task_update_permission();
+        task_find($id);
+        json_out(['data'=>db_all('SELECT id,task_id,action,actor_name,details,created_at FROM task_actions WHERE task_id=? ORDER BY id DESC',[$id])]); return;
+    }
+    if ($method === 'POST' && $id && count($parts) === 2 && $parts[1] === 'update') {
+        task_update_permission();
+        $input=request_body();
+        $status=trim((string)($input['status'] ?? ''));
+        $remarks=trim((string)($input['remarks'] ?? ''));
+        $key=(string)($input['request_key'] ?? '');
+        $errors=[];
+        if (!in_array($status,['In Progress','Completed'],true)) $errors['status']='Select a status.';
+        if (mb_strlen($remarks)>5000) $errors['remarks']='Keep remarks under 5000 characters.';
+        if (!preg_match('/^[A-Za-z0-9-]{10,80}$/D',$key)) $errors['request_key']='Reopen the update form and try again.';
+        if ($errors) throw new ApiError('Please fix the highlighted fields.',422,$errors);
+        $pdo=db(); $pdo->beginTransaction();
+        try {
+            $task=db_one('SELECT * FROM task_records WHERE id=? FOR UPDATE',[$id]);
+            if (!$task) throw new ApiError('Task not found.',404);
+            $prior=db_one('SELECT task_id FROM task_actions WHERE request_key=?',[$key]);
+            if ($prior) {
+                if ((int)$prior['task_id'] !== $id) throw new ApiError('This update key was already used.',409);
+                $pdo->commit(); json_out(['data'=>task_find($id),'message'=>'Task update already saved.']); return;
+            }
+            if ((int)($input['revision'] ?? 0) !== (int)$task['revision'])
+                throw new ApiError('This task has changed. Reload it and try again.',409);
+            $done=$status === 'Completed';
+            $pdo->prepare('UPDATE task_records SET status=?,completed_by=?,completed_at=?,updated_at=?,revision=revision+1 WHERE id=?')
+                ->execute([$status,$done ? current_user()['id'] : null,$done ? now() : null,now(),$id]);
+            $pdo->prepare('INSERT INTO task_actions(task_id,task_name,action,actor_id,actor_name,details,created_at,request_key) VALUES(?,?,?,?,?,?,?,?)')
+                ->execute([$id,$task['task'],'Progress Update',current_user()['id'],current_user()['name'],
+                    json_encode(['status'=>['from'=>$task['status'],'to'=>$status], 'remarks'=>$remarks ?: null],JSON_UNESCAPED_UNICODE),now(),$key]);
+            $pdo->commit();
+            json_out(['data'=>task_find($id),'message'=>'Task updated.']); return;
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($e instanceof PDOException && $e->getCode() === '23000') {
+                $prior=db_one('SELECT task_id FROM task_actions WHERE request_key=?',[$key]);
+                if ($prior && (int)$prior['task_id'] === $id) { json_out(['data'=>task_find($id),'message'=>'Task update already saved.']); return; }
+            }
+            throw $e;
+        }
+    }
     if ($method === 'GET' && !$parts) {
         $pending = ($_GET['status'] ?? '') === 'Pending';
         task_permission($pending ? 'task-pending' : 'task-master');
-        $rows = db_all(task_select().($pending ? " WHERE t.status='Pending'" : '').' ORDER BY t.due_date IS NULL,t.due_date,t.due_time,t.id DESC');
+        $rows = db_all(task_select().($pending ? " WHERE t.status IN ('Pending','In Progress')" : '').' ORDER BY t.due_date IS NULL,t.due_date,t.due_time,t.id DESC');
         json_out(['data'=>$rows,'total'=>count($rows)]); return;
     }
     if ($method === 'POST' && !$parts) {
@@ -155,4 +199,27 @@ function tasks_route(string $method, array $parts): void
         json_out(['message'=>$method === 'DELETE' ? 'Task deleted.' : 'Task completed.']); return;
     }
     throw new ApiError('Not found.',404);
+}
+
+function migrate_task_updates(): void
+{
+    $version='task_updates_v1';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version])) return;
+    $lock='task_updates_'.substr(hash('sha256',(string)db_value('SELECT DATABASE()')),0,20);
+    if (!db_value('SELECT GET_LOCK(?,30)',[$lock])) throw new ApiError('Task setup in progress.',503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version])) return;
+        if (!db_value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='task_actions' AND COLUMN_NAME='request_key'"))
+            db()->exec('ALTER TABLE task_actions ADD request_key VARCHAR(80) NULL UNIQUE');
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)',[$lock]); }
+}
+
+function task_update_permission(): void
+{
+    $user=current_user();
+    if ($user['role']==='Admin') return;
+    $views=$user['allowed_views'];
+    if (in_array($user['role'],['Store','Sales'],true) && ($views===null || in_array('task-pending',$views,true) || in_array('task-master',$views,true))) return;
+    throw new ApiError('You do not have access to this task view.',403);
 }

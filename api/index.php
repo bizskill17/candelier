@@ -112,7 +112,7 @@ try {
         exit;
     }
     $me = require_login();
-    if ($area === 'tasks') migrate_tasks();
+    if ($area === 'tasks') { migrate_tasks(); migrate_task_updates(); }
     authorize_request($method, $area, $parts);
 
     switch ($area) {
