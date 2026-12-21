@@ -82,6 +82,25 @@ try {
         if(!$valid)throw new ApiError('Unauthorised scheduler.',401);
         $syncBody=request_body();json_out(wa_sync_batch(!empty($syncBody['force']),max(0,(int)($syncBody['after']??0))));exit;
     }
+    if ($area === 'app-manifest' && !$parts && $method === 'GET') {
+        $path = static function($value) {
+            $value = (string)$value;
+            return preg_match('#^/(?!/)[a-zA-Z0-9_./%-]*$#D', $value) ? $value : '/';
+        };
+        $start = rtrim($path($_GET['start'] ?? '/'), '/') . '/';
+        $icon192 = $path($_GET['icon192'] ?? '');
+        $icon512 = $path($_GET['icon512'] ?? '');
+        $settings = db_one('SELECT org_name FROM document_settings WHERE id=1');
+        $name = trim((string)($settings['org_name'] ?? '')) ?: 'Candelier';
+        header('Content-Type: application/manifest+json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(['id'=>$start,'name'=>$name,'short_name'=>$name,
+            'start_url'=>$start,'scope'=>$start,'display'=>'standalone',
+            'background_color'=>'#f2ece7','theme_color'=>'#2850d9',
+            'icons'=>[['src'=>$icon192,'sizes'=>'192x192','type'=>'image/png'],
+                      ['src'=>$icon512,'sizes'=>'512x512','type'=>'image/png']]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     if ($area === 'auth') { auth_route($method, $parts); exit; }
     if ($area === 'health') { db_value('SELECT 1'); json_out(['ok' => true, 'time' => now()]); exit; }
 
