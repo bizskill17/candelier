@@ -4,6 +4,7 @@ import { Eye, History, Pencil, SquareCheck, Trash2 } from 'lucide-react';
 import { tasksApi, ordersApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import SearchSelect from '../../components/SearchSelect';
+import BulkTaskForm from './BulkTaskForm';
 import Modal from '../../components/Modal';
 import { today, fmtDate } from '../../lib/util';
 
@@ -65,7 +66,7 @@ export default function TasksPage() {
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
 
-  if (section === 'add') return <TaskForm users={users} user={user} onCancel={() => navigate('/tasks/pending')} onSaved={() => navigate('/tasks/pending')} />;
+  if (section === 'add') return <TaskEntry users={users} user={user} onCancel={() => navigate('/tasks/pending')} onSaved={() => navigate('/tasks/pending')} />;
   const showTask = row => setDetail(row);
   const controls = <div className="flex flex-wrap gap-2">
     <input className={input+' min-w-[200px] flex-1'} value={q} onChange={e=>setQ(e.target.value)} placeholder={section === 'log' ? 'Search task or action…' : 'Search task…'} aria-label="Search tasks" />
@@ -186,4 +187,14 @@ function TaskHistory({ task, onClose }) {
     {!items && !error && <p>Loading…</p>}
     {items && <div className="overflow-auto"><table className="w-full min-w-[600px] text-sm"><thead><tr>{['Date and Time','Action','Update By','Details'].map(label=><th key={label} className={heading}>{label}</th>)}</tr></thead><tbody>{items.map(item=><tr key={item.id}><td className={cell}>{fmtDate(String(item.created_at).slice(0,10))} {String(item.created_at).slice(11,16)}</td><td className={cell}>{item.action}</td><td className={cell}>{item.actor_name}</td><td className={cell}><ActionDetails value={item.details}/></td></tr>)}</tbody></table>{!items.length && <p className="p-4 text-gray-500">No history found.</p>}</div>}
   </Modal>;
+}
+
+function TaskEntry(props) {
+  const [mode,setMode]=useState('single');
+  return <div className="mx-auto max-w-6xl space-y-3">
+    <div className="inline-flex overflow-hidden rounded-lg border bg-white" role="group" aria-label="Task entry mode">
+      {[['single','Single Task'],['bulk','Bulk Tasks']].map(([value,label])=><button key={value} type="button" aria-pressed={mode===value} onClick={()=>setMode(value)} className={'px-4 py-2 text-sm font-medium '+(mode===value?'bg-brand-600 text-white':'text-gray-700 hover:bg-gray-50')}>{label}</button>)}
+    </div>
+    {mode==='single' ? <TaskForm {...props}/> : <BulkTaskForm {...props}/>}
+  </div>;
 }
