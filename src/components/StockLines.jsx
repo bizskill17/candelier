@@ -7,6 +7,7 @@ import Modal from './Modal';
 import MaterialPhoto from './MaterialPhoto';
 import {PhotoThumb} from './Photo';
 import {materialPhotoApi} from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { Image as ImageIcon, Plus, Trash2, Copy } from 'lucide-react';
 import SearchSelect from './SearchSelect';
 import AutoTextarea from './AutoTextarea';
@@ -23,8 +24,9 @@ export const DAMAGE_REASONS = ['Broken', 'Defective', 'Lost', 'Other'];
 
 // Lines of material + specification + quantity, used by Opening Stock, Material In, Material Issue and Damage.
 //   infoColumns: [{ label, render: (line) => node }]  read-only columns before Quantity
-export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], defaultInventoryType='Normal', renderRowActions, singleLine = false, imageLookup = false, showPhoto = false }) {
+export default function StockLines({ title = 'Materials', lines, onChange, errors = {}, readOnly, infoColumns = [], showDate, showReason, orderItemId, emptyHint, allowedMaterialIds, receipt=false, users=[], onUserCreated, defaultInventoryType='Normal', renderRowActions, singleLine = false, imageLookup = false, showPhoto = false }) {
   const cat = useCatalog();
+  const { isAdmin } = useAuth();
   const [imageSearch, setImageSearch] = useState(null);
   const [adding,setAdding]=useState(null),[photo,setPhoto]=useState(null),[photoBusy,setPhotoBusy]=useState(false),[photoError,setPhotoError]=useState('');
   const savePhoto=async()=>{setPhotoBusy(true);setPhotoError('');try{await materialPhotoApi(photo.id,photo.path);await cat.refresh();setPhoto(null);}catch(e){setPhotoError(e.message);}finally{setPhotoBusy(false);}};
@@ -97,7 +99,7 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
                       })}><ImageIcon size={14} />Search by Image</button>}
                     {err(idx, 'material_id') && <p className="mt-1 text-xs text-red-600">{err(idx, 'material_id')}</p>}
                   </td>
-                  {(receipt||showPhoto)&&<td className={td}>{m?.photo_path?<PhotoThumb path={m.photo_path} title={m.name}/>:(!receipt&&<span className="block px-1 py-1.5 text-gray-300">—</span>)} {receipt&&!readOnly&&m&&<button type="button" aria-label={`Update material photo, line ${idx+1}`} onClick={()=>{setPhotoError('');setPhoto({id:m.id,name:m.name,path:m.photo_path||''});}} className="mt-1 block text-xs text-brand-700">Update Photo</button>}</td>}{receipt&&<><td className={td}><SearchSelect aria-label={`Order by, line ${idx+1}`} options={users.filter(u=>u.is_active||String(u.id)===String(l.order_by_id)).map(u=>({value:u.id,label:u.name}))} value={l.order_by_id||''} onChange={v=>setLine(idx,{order_by_id:v})} disabled={readOnly} placeholder="Select user" clearable/></td></>}
+                  {(receipt||showPhoto)&&<td className={td}>{m?.photo_path?<PhotoThumb path={m.photo_path} title={m.name}/>:(!receipt&&<span className="block px-1 py-1.5 text-gray-300">—</span>)} {receipt&&!readOnly&&m&&<button type="button" aria-label={`Update material photo, line ${idx+1}`} onClick={()=>{setPhotoError('');setPhoto({id:m.id,name:m.name,path:m.photo_path||''});}} className="mt-1 block text-xs text-brand-700">Update Photo</button>}</td>}{receipt&&<><td className={td}><div className="flex items-start gap-1"><div className="min-w-0 flex-1"><SearchSelect aria-label={`Order by, line ${idx+1}`} options={users.filter(u=>u.is_active||String(u.id)===String(l.order_by_id)).map(u=>({value:u.id,label:u.name}))} value={l.order_by_id||''} onChange={v=>setLine(idx,{order_by_id:v})} disabled={readOnly} placeholder="Select user" clearable/></div>{isAdmin&&!readOnly&&onUserCreated&&<button type="button" aria-label={`Add user for line ${idx+1}`} title="Add user" onClick={()=>setAdding({type:'user',key:l.key})} className="shrink-0 rounded border px-2 py-1 text-brand-600"><Plus size={16}/></button>}</div></td></>}
                   {infoColumns.map((c) => <td key={c.label} className={`${td} px-3 py-3 text-right tabular-nums`}>{c.render(l)}</td>)}
                   <td className={td}>
                     {readOnly ? <span className="block px-1 py-1.5 text-right tabular-nums">{l.quantity}</span> : (
@@ -149,6 +151,7 @@ export default function StockLines({ title = 'Materials', lines, onChange, error
         setLine(imageSearch.idx, { category_id: material.category_id, material_id: material.id, values: {} });
         setImageSearch(null);
       }} />}
+    {adding?.type==='user'&&<MasterForm entity="users" def={masters.users} onClose={()=>setAdding(null)} onSaved={row=>{onUserCreated(row);const idx=lines.findIndex(line=>line.key===adding.key);if(idx>=0)setLine(idx,{order_by_id:row.id});setAdding(null);}}/>}
     {adding?.type==='category'&&<MasterForm entity="material_categories" def={masters.material_categories} onClose={()=>setAdding(null)} onSaved={async row=>{await cat.refresh();setLine(adding.idx,{category_id:row.id,material_id:'',values:{}});setAdding(null);}}/>}
     {adding?.type==='material'&&<MaterialForm material={{category_id:adding.category_id}} readOnly={false} onClose={()=>setAdding(null)} onSaved={async row=>{await cat.refresh();setLine(adding.idx,{category_id:row.category_id,material_id:row.id,values:{}});setAdding(null);}}/>}
     {photo&&<Modal open title={`Update Material Photo · ${photo.name}`} onClose={()=>!photoBusy&&setPhoto(null)} footer={<><button type="button" disabled={photoBusy} onClick={()=>setPhoto(null)} className="btn-dismiss px-3 py-2">Cancel</button><button type="button" disabled={photoBusy||!photo.path} onClick={savePhoto} className="rounded bg-brand-600 px-4 py-2 text-white">{photoBusy?'Saving…':'Update Material Photo'}</button></>}><MaterialPhoto value={photo.path} onChange={path=>setPhoto(x=>({...x,path}))} onBusyChange={setPhotoBusy}/><p className="mt-3 text-sm">This will replace the current photo in the Material master.</p>{photoError&&<p role="alert" className="text-red-600">{photoError}</p>}</Modal>}

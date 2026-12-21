@@ -417,7 +417,7 @@ function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = fals
       </section>
 
       <StockLines lines={lines} onChange={(ls) => { setLines(ls); if (Object.keys(errors).some((k) => k.startsWith('lines'))) setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('lines')))); }}
-        receipt={type==='material-in'} users={users||[]} defaultInventoryType={header.receipt_type==='Sample'?'Sample':'Normal'} errors={errors} readOnly={readOnly} infoColumns={infoColumns} showReason={type === 'damage'} orderItemId={type === 'material-issue' ? header.order_item_id || undefined : undefined}
+        receipt={type==='material-in'} users={users||[]} onUserCreated={row => setUsers(current => [...(current || []).filter(user => user.id !== row.id), row])} defaultInventoryType={header.receipt_type==='Sample'?'Sample':'Normal'} errors={errors} readOnly={readOnly} infoColumns={infoColumns} showReason={type === 'damage'} orderItemId={type === 'material-issue' ? header.order_item_id || undefined : undefined}
         showPhoto={direct} imageLookup={direct} allowedMaterialIds={type === 'material-issue' && !direct ? (prefill?.lines || []).map((l) => l.material_id) : undefined} />
 
       {!readOnly && (
