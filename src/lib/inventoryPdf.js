@@ -82,7 +82,7 @@ function wrap(ctx, value, width) {
 
 /** Download all matching inventory rows with photos, independent of screen pagination. */
 export async function downloadInventoryPdf(rows, { filters = [], asOf = today(), title = 'Inventory' } = {}) {
-  const columns = title === 'No Stock' ? inventoryColumns.filter(column => ['category_name','material_name','color','size','material_code','photo_path','unit','in_stock'].includes(column[1])) : inventoryColumns;
+  const columns = title === 'Out of Stock' ? inventoryColumns.filter(column => ['category_name','material_name','color','size','material_code','photo_path','unit','in_stock'].includes(column[1])) : inventoryColumns;
   if (!rows.length) throw new Error('No inventory rows to download.');
   const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
@@ -93,7 +93,7 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today(),
   const widths = columns.map(column => column[2] / weight * tableWidth);
   const edges = [MARGIN]; widths.forEach(width => edges.push(edges.at(-1) + width));
   ctx.font = '17px Arial';
-  const filterLines = wrap(ctx, filters.filter(Boolean).join('  |  ') || (title === 'No Stock' ? 'All out-of-stock materials' : 'All in-stock materials'), tableWidth);
+  const filterLines = wrap(ctx, filters.filter(Boolean).join('  |  ') || (title === 'Out of Stock' ? 'All out-of-stock materials' : 'All in-stock materials'), tableWidth);
   ctx.font = 'bold 17px Arial';
   const headers = columns.map((column, i) => wrap(ctx, column[0], widths[i] - 16));
   const headerHeight = Math.max(...headers.map(lines => lines.length)) * 21 + 20;
@@ -131,7 +131,7 @@ export async function downloadInventoryPdf(rows, { filters = [], asOf = today(),
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = INK; ctx.font = 'bold 32px Arial'; ctx.fillText(title, MARGIN, 76);
     ctx.font = '18px Arial'; ctx.fillStyle = '#526277'; ctx.fillText(`As on ${fmtDate(asOf)}`, MARGIN, 108);
-    ctx.textAlign = 'right'; ctx.fillText(`${rows.length} ${title === 'No Stock' ? 'materials out of stock' : 'materials in stock'}`, WIDTH - MARGIN, 108); ctx.textAlign = 'left';
+    ctx.textAlign = 'right'; ctx.fillText(`${rows.length} ${title === 'Out of Stock' ? 'materials out of stock' : 'materials in stock'}`, WIDTH - MARGIN, 108); ctx.textAlign = 'left';
     ctx.font = '17px Arial'; filterLines.forEach((line, i) => ctx.fillText(line, MARGIN, 137 + i * 21));
     ctx.fillStyle = BLUE; ctx.fillRect(MARGIN, headerTop, tableWidth, headerHeight);
     ctx.font = 'bold 17px Arial'; ctx.fillStyle = '#fff';

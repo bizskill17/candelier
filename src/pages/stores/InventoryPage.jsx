@@ -58,7 +58,7 @@ export default function InventoryPage({ noStock = false }) {
     setPdfBusy(true); setPdfError('');
     try {
       await downloadInventoryPdf(filteredRows.map(row => ({ ...row, category_name: categoryName(row.material_id), photo_path: row.photo_path || cat.material(row.material_id)?.photo_path })), {
-        title: noStock ? 'No Stock' : 'Inventory', filters: [categoryId && `Category: ${cat.categories.find(c => String(c.id) === String(categoryId))?.name || ''}`,
+        title: noStock ? 'Out of Stock' : 'Inventory', filters: [categoryId && `Category: ${cat.categories.find(c => String(c.id) === String(categoryId))?.name || ''}`,
           materialId && `Material: ${cat.labelOf(materialId)}`, q && `Search: ${q}`],
       });
     } catch (error) { setPdfError(error.message || 'Unable to download the inventory PDF.'); }
@@ -78,7 +78,7 @@ export default function InventoryPage({ noStock = false }) {
       </div>
       {pdfError && <p role="alert" className="print:hidden text-sm text-red-600">{pdfError}</p>}
       <div className="print:hidden text-sm text-gray-600"><b className="text-gray-900">{filteredRows.length}</b> {noStock ? 'materials out of stock' : 'materials in stock'}</div>
-      <div className="hidden print:block"><h1 className="text-xl font-semibold">{noStock ? 'No Stock' : 'Inventory'}</h1><p className="text-sm text-gray-600">As on {fmtDate(today())}</p></div>
+      <div className="hidden print:block"><h1 className="text-xl font-semibold">{noStock ? 'Out of Stock' : 'Inventory'}</h1><p className="text-sm text-gray-600">As on {fmtDate(today())}</p></div>
 
       {Number(summary?.sample_reviews)>0&&<p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{summary.sample_reviews} materials have historical sample stock awaiting review. Admin can verify and separate them in Sample Inventory.</p>}
       <div className={tableWrap}>
