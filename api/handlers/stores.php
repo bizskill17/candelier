@@ -92,7 +92,7 @@ function doc_list(array $d): array
         $cols = ['h.' . $d['no'], 'h.notes'];
         foreach (array_keys($d['fields']) as $f) $cols[] = "h.$f";
         if ($d['type'] === 'material-in') $cols[] = 's.name';
-        if ($d['type'] === 'material-issue') { $cols[] = 'o.order_no'; $cols[] = 'c.name'; $cols[] = 'o.project_name'; $cols[] = 'i.area'; }
+        if ($d['type'] === 'material-issue') { $cols[] = 'h.delivery_challan_no'; $cols[] = 'h.client_name'; $cols[] = 'o.order_no'; $cols[] = 'c.name'; $cols[] = 'o.project_name'; $cols[] = 'i.area'; }
         $or = [];
         foreach (array_unique($cols) as $i => $c) { $or[] = "$c LIKE :q$i"; $params["q$i"] = "%$q%"; }
         $or[] = "EXISTS (SELECT 1 FROM {$d['items']} x JOIN material_variants v ON v.id = x.variant_id JOIN materials m ON m.id = v.material_id WHERE x.{$d['fk']} = h.id AND (m.name LIKE :qm OR v.spec_text LIKE :qv))";
@@ -182,6 +182,17 @@ function doc_validate(array $d, ?array $existing, array $in): array
     $direct = $d['type'] === 'material-issue' && ($existing ? $existing['order_item_id'] === null : ($in['issue_type'] ?? '') === 'direct');
     if ($direct) {
         $h['order_item_id'] = null;
+        $challan = trim((string)($in['delivery_challan_no'] ?? ($existing['delivery_challan_no'] ?? '')));
+        if (mb_strlen($challan) > 100) $errors['delivery_challan_no'] = 'Keep this under 100 characters.';
+        $h['delivery_challan_no'] = $challan ?: null;
+        $clientId = (int)($in['client_contact_id'] ?? ($existing['client_contact_id'] ?? 0));
+        $client = $clientId ? db_one('SELECT id, name, is_active FROM contacts WHERE id=?', [$clientId]) : null;
+        if ($clientId && !$client && (int)($existing['client_contact_id'] ?? 0) !== $clientId)
+            $errors['client_contact_id'] = 'Select an existing contact.';
+        elseif ($client && !$client['is_active'] && (int)($existing['client_contact_id'] ?? 0) !== $clientId)
+            $errors['client_contact_id'] = 'Select an active contact.';
+        $h['client_contact_id'] = $clientId ?: null;
+        $h['client_name'] = $client['name'] ?? ($clientId ? ($existing['client_name'] ?? null) : null);
         if (!empty($in['order_item_id'])) $errors['order_item_id'] = 'Direct issues cannot reference an order.';
         if (trim((string) ($in['issued_to'] ?? '')) === '') $errors['issued_to'] = 'Select the person receiving the material.';
         if (!$existing) {
