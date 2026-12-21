@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { menu } from '../config/menu';
-import { api, enquiriesApi, contactsApi, whatsappApi, crmApi, ordersApi, drawingApi, productionApi, historyApi, itemsApi, materialsApi, docsApi, inventoryApi, samplesApi, jobWorkApi } from '../api/client';
+import { api, enquiriesApi, contactsApi, whatsappApi, crmApi, ordersApi, drawingApi, productionApi, historyApi, itemsApi, materialsApi, docsApi, inventoryApi, samplesApi, jobWorkApi, tasksApi } from '../api/client';
 
 // Numbers shown beside left-menu items: how many records each list holds right now.
 // Each uses the same request as its screen, so the number matches what the screen shows.
 const size = (r) => Number(r?.total ?? (Array.isArray(r?.data) ? r.data.length : 0)) || 0;
 const master = (entity) => () => api.list(entity, { page: 1, per_page: 1, status: 'active' }).then(size);
 const counters = {
+  'task-pending': () => tasksApi.list({ status: 'Pending' }).then(size),
   'job-work-pending': () => jobWorkApi.list({view:'pending',page:1}).then(size),
   'job-work-master': () => jobWorkApi.list({view:'all',page:1}).then(size),
   enquiries: () => enquiriesApi.list({ view: 'pending', page: 1 }).then(size),

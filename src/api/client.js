@@ -217,3 +217,12 @@ export const settingsApi = {
   get: () => request('GET', 'settings'),
   save: (body) => request('PUT', 'settings', { body }),
 };
+
+export const tasksApi = {
+  list: params => request('GET', 'tasks', { params }),
+  log: () => request('GET', 'tasks/log'),
+  create: body => request('POST', 'tasks', { body }),
+  update: (id, body) => request('PUT', `tasks/${id}`, { body }),
+  complete: id => request('POST', `tasks/${id}/complete`, { body: {} }),
+  remove: id => request('DELETE', `tasks/${id}`),
+};

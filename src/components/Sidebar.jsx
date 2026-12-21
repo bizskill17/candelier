@@ -19,6 +19,7 @@ const sectionColors = {
   Dispatch: ['#eef2ff', '#3730a3'],
   Stock: ['#f0f9ff', '#075985'],
   Sample: ['#f0fdfa', '#115e59'],
+  'Task Management': ['#eff6ff', '#1e40af'],
   Administration: ['#f1f5f9', '#334155'],
 };
 

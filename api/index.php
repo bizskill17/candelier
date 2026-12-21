@@ -37,6 +37,7 @@ require __DIR__ . '/handlers/enquiries.php';
 require __DIR__ . '/handlers/samples.php';
 require __DIR__ . '/handlers/job_work.php';
 require __DIR__ . '/handlers/whatsapp.php';
+require __DIR__ . '/handlers/tasks.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $route  = trim((string) ($_GET['r'] ?? ''), '/');
@@ -111,9 +112,11 @@ try {
         exit;
     }
     $me = require_login();
+    if ($area === 'tasks') migrate_tasks();
     authorize_request($method, $area, $parts);
 
     switch ($area) {
+        case 'tasks': tasks_route($method, $parts); break;
         case 'settings': document_settings_route($method); break;
         case 'masters':         masters_route($method, $parts); break;
         case 'lookup':          lookup_route($method, $parts); break;

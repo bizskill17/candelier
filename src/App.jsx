@@ -4,6 +4,7 @@ import WhatsAppPage from './pages/whatsapp/WhatsAppPage';
 import EnquiriesPage from './pages/crm/EnquiriesPage';
 import EnquirySettings from './pages/crm/EnquirySettings';
 import Layout from './components/Layout';
+import TasksPage from './pages/tasks/TasksPage';
 import SettingsPage from './pages/SettingsPage';
 import Dashboard from './pages/Dashboard';
 import MasterPage from './pages/MasterPage';
@@ -68,6 +69,7 @@ export default function App() {
           <Route path="material-in/*" element={<DocsPage key="material-in" type="material-in" />} />
           <Route path="material-issue/*" element={<DocsPage key="material-issue" type="material-issue" />} />
           <Route path="damage/*" element={<DocsPage key="damage" type="damage" />} />
+          <Route path="tasks/*" element={<TasksPage />} />
           <Route path="inventory" element={<InventoryPage key="inventory" />} />
           <Route path="no-stock" element={<InventoryPage key="no-stock" noStock />} />
           <Route path="material-categories" element={<MasterPage key="material_categories" module={mod('material_categories')} />} />

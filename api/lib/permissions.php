@@ -56,6 +56,7 @@ function authorize_request(string $method, ?string $area, array $parts): void {
         throw new ApiError('Only Admin can delete saved records.', 403);
     }
     require_roles(['Admin','Store','Sales']);
+    if ($area === 'tasks') return; // Each task operation checks its view permission.
     if ($area === 'job-work') {
         require_roles(['Admin','Store']);
         if ($method === 'GET' || ($method === 'POST' && (!$parts || (count($parts) === 2 && ctype_digit($parts[0]) && $parts[1] === 'returns')))) return;

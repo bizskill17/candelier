@@ -115,6 +115,15 @@ export const menu = [
     ],
   },
   {
+    heading: 'Task Management',
+    items: [
+      { key: 'task-add', label: 'Add Task', path: '/tasks/new', icon: FilePlus2 },
+      { key: 'task-pending', label: 'Pending Task', path: '/tasks/pending', icon: ListChecks },
+      { key: 'task-master', label: 'Master', path: '/tasks/all', icon: ClipboardList },
+      { key: 'task-action-log', label: 'Action Log', path: '/tasks/log', icon: ScrollText },
+    ],
+  },
+  {
     heading: 'Administration',
     items: [
       { key: 'settings', label: 'Settings', path: '/settings', icon: Settings, adminOnly: true },
