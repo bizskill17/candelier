@@ -70,7 +70,7 @@ function DocList({ type }) {
   useEffect(() => { setPage(1); }, [q, from, to, supplier, rtype, issueType, customerId, area]);
 
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
-  const cols = type === 'material-in' ? 7 : type === 'material-issue' ? 10 : 6;
+  const cols = type === 'material-in' ? 7 : type === 'material-issue' ? 12 : 6;
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <div className="flex flex-wrap gap-2">
@@ -102,7 +102,7 @@ function DocList({ type }) {
                 <th className={`${thCls} w-32`}>{cfg.noLabel}</th>
                 <th className={`${thCls} w-28`}>Date</th>
                 {type === 'material-in' && <><th className={`${thCls} w-28`}>Type</th><th className={thCls}>Supplier</th><th className={`${thCls} w-40`}>Challan / Invoice</th></>}
-                {type === 'material-issue' && <><th className={`${thCls} w-32`}>Order No.</th><th className={`${thCls} min-w-36`}>Customer Name</th><th className={`${thCls} min-w-36`}>Project Name</th><th className={`${thCls} min-w-28`}>Area</th><th className={thCls}>Order Item</th><th className={`${thCls} w-40`}>Issued To</th></>}
+                {type === 'material-issue' && <><th className={`${thCls} w-32`}>Order No.</th><th className={`${thCls} min-w-36`}>Customer Name</th><th className={`${thCls} min-w-36`}>Project Name</th><th className={`${thCls} min-w-28`}>Area</th><th className={thCls}>Order Item</th><th className={`${thCls} w-40`}>Issued To</th><th className={thCls}>Delivery Challan No.</th><th className={thCls}>Client Name</th></>}
                 {type === 'damage' && <><th className={thCls}>Reported By</th><th className={thCls}>Notes</th></>}
                 <th className={`${thCls} w-24 text-right`}>Lines</th>
                 <th className={`${thCls} w-24 text-center`}>Action</th>
@@ -120,7 +120,7 @@ function DocList({ type }) {
                       <td className={`${tdCls} whitespace-nowrap font-mono text-xs font-medium text-gray-900`}><span className="inline-flex items-center gap-1.5">{isOpen ? <ChevronDown size={14} className="text-brand-600" /> : <ChevronRight size={14} className="text-gray-400" />}{d[cfg.no]}</span></td>
                       <td className={`${tdCls} whitespace-nowrap tabular-nums`}>{fmtDate(d[cfg.date])}</td>
                       {type === 'material-in' && <><td className={tdCls}><Badge color={d.receipt_type === 'Sample' ? 'violet' : 'blue'}>{d.receipt_type}</Badge></td><td className={`${tdCls} font-medium text-gray-900`}>{d.supplier_name}</td><td className={tdCls}>{d.challan_no || <span className="text-gray-300">—</span>}</td></>}
-                      {type === 'material-issue' && <><td className={`${tdCls} whitespace-nowrap font-mono text-xs`}>{d.order_no || 'Direct'}</td><td className={`${tdCls} break-words`}>{d.customer_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.project_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.area || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemDetailLines details={d.details} empty="—" /></td><td className={tdCls}>{d.issued_to || <span className="text-gray-300">—</span>}</td></>}
+                      {type === 'material-issue' && <><td className={`${tdCls} whitespace-nowrap font-mono text-xs`}>{d.order_no || 'Direct'}</td><td className={`${tdCls} break-words`}>{d.customer_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.project_name || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} break-words`}>{d.area || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} min-w-[320px] w-[360px] whitespace-normal break-words`}><ItemDetailLines details={d.details} empty="—" /></td><td className={tdCls}>{d.issued_to || <span className="text-gray-300">—</span>}</td><td className={tdCls}>{d.delivery_challan_no || '—'}</td><td className={tdCls}>{d.client_name || '—'}</td></>}
                       {type === 'damage' && <><td className={tdCls}>{d.reported_by || <span className="text-gray-300">—</span>}</td><td className={`${tdCls} text-gray-600`}>{d.notes || <span className="text-gray-300">—</span>}</td></>}
                       <td className={`${tdCls} text-right tabular-nums`}>{d.lines.length}</td>
                       <td className={`${tdCls} text-center`}><button onClick={(e) => { e.stopPropagation(); navigate(`/${type}/${d.id}`); }} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"><Pencil size={13} /> {canEdit ? 'Edit' : 'Open'}</button></td>
@@ -164,7 +164,7 @@ function DocList({ type }) {
 }
 
 const emptyHeader = (type, presetItem) => ({
-  receipt_type: 'Purchase', supplier_id: '', challan_no: '', order_item_id: presetItem || '', issued_to: '', reported_by: '', notes: '',
+  receipt_type: 'Purchase', supplier_id: '', challan_no: '', order_item_id: presetItem || '', issued_to: '', delivery_challan_no: '', client_contact_id: '', reported_by: '', notes: '',
   [docConfig[type].date]: today(),
 });
 
@@ -181,6 +181,7 @@ function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = fals
   const [requestKey] = useState(() => newDirect ? crypto.randomUUID() : '');
   const [available, setAvailable] = useState({});
   useEffect(() => {
+    if (direct) api.lookup('contacts').then(r => setContacts(r.data)).catch(e => toast(e.message, 'error'));
     if (direct) inventoryApi.list({ only: 'instock' }).then(r => setAvailable(Object.fromEntries(r.data.map(v => [v.id, v.available])))).catch(e => toast(e.message, 'error'));
   }, [direct]);
   const [header, setHeader] = useState(() => ({ ...emptyHeader(type, presetItem), receipt_type: sampleReceipt ? 'Sample' : 'Purchase' }));
@@ -190,6 +191,7 @@ function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = fals
   const [items, setItems] = useState(null);
   const [prefill, setPrefill] = useState(null);
   const [users, setUsers] = useState(null);
+  const [contacts, setContacts] = useState([]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -326,7 +328,7 @@ function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = fals
       {formError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</div>}
 
       <section className="rounded-xl border border-gray-200 bg-white p-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${direct ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
           {type === 'material-in' && (
             <>
               <Field label="Type" required>
@@ -377,6 +379,17 @@ function DocForm({ type, id, presetItem, newDirect = false, sampleReceipt = fals
                   disabled={readOnly || !users} error={errors.issued_to}
                   placeholder={users ? 'Select user' : 'Loading…'} />
               </Field>
+              {direct && <>
+                <Field label="Delivery Challan No." htmlFor="d-challan" error={errors.delivery_challan_no}>
+                  <input id="d-challan" value={header.delivery_challan_no} maxLength={100} onChange={e => setH('delivery_challan_no', e.target.value)} disabled={readOnly} className={inputCls(errors.delivery_challan_no)} />
+                </Field>
+                <Field label="Client Name" htmlFor="d-client" error={errors.client_contact_id}>
+                  <SearchSelect id="d-client" value={header.client_contact_id} onChange={v => setH('client_contact_id', v)} disabled={readOnly} error={errors.client_contact_id} clearable placeholder="Select client" options={[
+                    ...contacts.filter(c => c.is_active || String(c.id) === String(header.client_contact_id)).map(c => ({ value: c.id, label: c.name })),
+                    ...(doc?.client_contact_id && !contacts.some(c => String(c.id) === String(doc.client_contact_id)) ? [{ value: doc.client_contact_id, label: doc.client_name || 'Previous client' }] : []),
+                  ]} />
+                </Field>
+              </>}
             </>
           )}
           {type === 'damage' && (

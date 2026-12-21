@@ -279,3 +279,21 @@ function migrate_direct_material_issues(): void
         db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
     } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
 }
+
+function migrate_direct_issue_clients(): void
+{
+    $version = 'direct_issue_clients_v1';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+    $lock = 'direct_issue_clients_' . substr(hash('sha256', (string) db_value('SELECT DATABASE()')), 0, 20);
+    if (!db_value('SELECT GET_LOCK(?,30)', [$lock])) throw new ApiError('Material issue update in progress.', 503);
+    try {
+        if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?', [$version])) return;
+        $columns = array_column(db_all('SHOW COLUMNS FROM material_issues'), null, 'Field');
+        $changes = [];
+        if (!isset($columns['delivery_challan_no'])) $changes[] = 'ADD delivery_challan_no VARCHAR(100) NULL';
+        if (!isset($columns['client_contact_id'])) $changes[] = 'ADD client_contact_id INT UNSIGNED NULL';
+        if (!isset($columns['client_name'])) $changes[] = 'ADD client_name VARCHAR(200) NULL';
+        if ($changes) db()->exec('ALTER TABLE material_issues ' . implode(', ', $changes));
+        db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version, now()]);
+    } finally { db_value('SELECT RELEASE_LOCK(?)', [$lock]); }
+}
