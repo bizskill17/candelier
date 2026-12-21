@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { authApi } from '../api/client';
+import { useEffect, useState } from 'react';
+import { authApi, imageUrl, settingsApi } from '../api/client';
+import loginBackground from '../assets/login-chandelier.png';
 
 const inputCls = (err) =>
   `w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 ${
@@ -7,6 +8,13 @@ const inputCls = (err) =>
   }`;
 
 export default function LoginPage({ needsSetup, loadError, onRetry, onSignedIn }) {
+  const [branding, setBranding] = useState({ org_name: '', logo_path: '' });
+  const [logoError, setLogoError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    settingsApi.branding().then(data => { if (active) setBranding(data); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [form, setForm] = useState({ name: '', username: '', password: '', confirm: '' });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -36,17 +44,13 @@ export default function LoginPage({ needsSetup, loadError, onRetry, onSignedIn }
   };
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-gray-50 px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">C</div>
-          <div>
-            <div className="text-lg font-semibold text-gray-900">Candelier</div>
-            <div className="text-sm text-gray-500">Management System</div>
+    <div className="flex min-h-full items-center justify-center bg-[#f2ece7] px-4 py-10" style={{ backgroundImage: `url(${loginBackground})`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+      <div className="w-full max-w-md">
+        <form onSubmit={submit} noValidate className="space-y-4 rounded-3xl border border-white/80 bg-white px-6 py-8 shadow-xl sm:px-10 sm:py-10">
+          <div className="pb-4 text-center">
+            {branding.logo_path && !logoError && <img src={imageUrl(branding.logo_path)} alt="" onError={() => setLogoError(true)} className="mx-auto mb-4 max-h-24 max-w-[200px] object-contain" />}
+            <div className="break-words text-2xl font-semibold tracking-wide text-slate-900">{branding.org_name?.trim() || 'Candelier'}</div>
           </div>
-        </div>
-
-        <form onSubmit={submit} noValidate className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
           <div>
             <h1 className="text-base font-semibold text-gray-900">{needsSetup ? 'Create the administrator account' : 'Sign in'}</h1>
             {needsSetup && <p className="mt-1 text-sm text-gray-500">This is the first sign-in. The account you create here can add everyone else.</p>}
