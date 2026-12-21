@@ -224,5 +224,7 @@ export const tasksApi = {
   create: body => request('POST', 'tasks', { body }),
   update: (id, body) => request('PUT', `tasks/${id}`, { body }),
   complete: id => request('POST', `tasks/${id}/complete`, { body: {} }),
+  progress: (id, body) => request('POST', `tasks/${id}/update`, { body }),
+  history: id => request('GET', `tasks/${id}/history`),
   remove: id => request('DELETE', `tasks/${id}`),
 };
