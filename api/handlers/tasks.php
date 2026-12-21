@@ -1,5 +1,5 @@
 <?php
-// Task records and their immutable activity history.
+// Task records and their activity history.
 function migrate_tasks(): void
 {
     $version = 'tasks_v1';
@@ -54,10 +54,25 @@ function task_select(): string
         )";
 }
 
+function task_scope(string $alias = 't'): array
+{
+    $user = current_user();
+    if ($user['role'] === 'Admin') return ['1=1', []];
+    return ["($alias.assigned_by=? OR $alias.assigned_to=?)", [(int)$user['id'], (int)$user['id']]];
+}
+
+function task_authorize(array $task): void
+{
+    $user = current_user();
+    if ($user['role'] !== 'Admin' && (int)$task['assigned_by'] !== (int)$user['id'] && (int)$task['assigned_to'] !== (int)$user['id'])
+        throw new ApiError('You do not have access to this task.', 403);
+}
+
 function task_find(int $id): array
 {
     $row = db_one(task_select().' WHERE t.id=?', [$id]);
     if (!$row) throw new ApiError('Task not found.',404);
+    task_authorize($row);
     return $row;
 }
 
@@ -89,6 +104,7 @@ function task_save(?int $id, array $input): array
     try {
         $old = $id ? db_one('SELECT * FROM task_records WHERE id=? FOR UPDATE', [$id]) : null;
         if ($id && !$old) throw new ApiError('Task not found.',404);
+        if ($old) task_authorize($old);
         if (!$user['is_active'] && (!$old || (int)$old['assigned_to'] !== $assignee))
             throw new ApiError('Please fix the highlighted fields.',422,['assigned_to'=>'Select an active user.']);
         if ($old && (int)($input['revision'] ?? 0) !== (int)$old['revision'])
@@ -129,7 +145,8 @@ function tasks_route(string $method, array $parts): void
     $id = isset($parts[0]) && ctype_digit($parts[0]) ? (int)$parts[0] : null;
     if ($method === 'GET' && $parts === ['log']) {
         task_permission('task-action-log');
-        json_out(['data'=>db_all('SELECT * FROM task_actions ORDER BY id DESC')]); return;
+        [$scope,$params]=task_scope();
+        json_out(['data'=>db_all("SELECT l.* FROM task_actions l JOIN task_records t ON t.id=l.task_id WHERE $scope ORDER BY l.id DESC",$params)]); return;
     }
     if ($method === 'GET' && $id && count($parts) === 2 && $parts[1] === 'history') {
         task_update_permission();
@@ -151,6 +168,7 @@ function tasks_route(string $method, array $parts): void
         try {
             $task=db_one('SELECT * FROM task_records WHERE id=? FOR UPDATE',[$id]);
             if (!$task) throw new ApiError('Task not found.',404);
+            task_authorize($task);
             $prior=db_one('SELECT task_id FROM task_actions WHERE request_key=?',[$key]);
             if ($prior) {
                 if ((int)$prior['task_id'] !== $id) throw new ApiError('This update key was already used.',409);
@@ -178,7 +196,8 @@ function tasks_route(string $method, array $parts): void
     if ($method === 'GET' && !$parts) {
         $pending = ($_GET['status'] ?? '') === 'Pending';
         task_permission($pending ? 'task-pending' : 'task-master');
-        $rows = db_all(task_select().($pending ? " WHERE t.status IN ('Pending','In Progress')" : '').' ORDER BY t.due_date IS NULL,t.due_date,t.due_time,t.id DESC');
+        [$scope,$params]=task_scope();
+        $rows = db_all(task_select()." WHERE $scope".($pending ? " AND t.status IN ('Pending','In Progress')" : '').' ORDER BY t.due_date IS NULL,t.due_date,t.due_time,t.id DESC',$params);
         json_out(['data'=>$rows,'total'=>count($rows)]); return;
     }
     if ($method === 'POST' && !$parts) {
@@ -193,8 +212,9 @@ function tasks_route(string $method, array $parts): void
         try {
             $task=db_one('SELECT * FROM task_records WHERE id=? FOR UPDATE',[$id]);
             if (!$task) throw new ApiError('Task not found.',404);
+            if ($method !== 'DELETE') task_authorize($task);
             if ($method === 'DELETE') {
-                task_record_action($task,'Deleted',json_encode($task,JSON_UNESCAPED_UNICODE));
+                $pdo->prepare('DELETE FROM task_actions WHERE task_id=?')->execute([$id]);
                 $pdo->prepare('DELETE FROM task_records WHERE id=?')->execute([$id]);
             } elseif ($task['status'] !== 'Completed') {
                 $pdo->prepare("UPDATE task_records SET status='Completed',completed_by=?,completed_at=?,updated_at=?,revision=revision+1 WHERE id=?")
@@ -229,4 +249,12 @@ function task_update_permission(): void
     $views=$user['allowed_views'];
     if (in_array($user['role'],['Store','Sales'],true) && ($views===null || in_array('task-pending',$views,true) || in_array('task-master',$views,true))) return;
     throw new ApiError('You do not have access to this task view.',403);
+}
+
+function migrate_task_log_cleanup(): void
+{
+    $version='task_log_cleanup_v1';
+    if (db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version])) return;
+    db()->exec('DELETE l FROM task_actions l LEFT JOIN task_records t ON t.id=l.task_id WHERE t.id IS NULL');
+    db()->prepare('INSERT IGNORE INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
 }
