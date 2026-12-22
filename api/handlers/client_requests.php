@@ -22,7 +22,6 @@ function migrate_client_requests(): void {
    details TEXT NULL,request_key VARCHAR(80) NOT NULL UNIQUE,KEY cra_request(request_id,id),
    FOREIGN KEY(request_id) REFERENCES client_requests(id),FOREIGN KEY(actor_id) REFERENCES users(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-  db()->exec("CREATE OR REPLACE VIEW crm_enquiry_current AS SELECT e.*,u.name AS assigned_name,f.enquiry_decision,f.next_followup_at,f.remarks AS last_remarks,f.activity_at AS last_followup_at,(SELECT COUNT(*) FROM followups h WHERE h.enquiry_id=e.id) AS followup_count,CASE WHEN e.lead_id IS NOT NULL THEN 'Lead Created' WHEN e.contact_id IS NOT NULL THEN 'Contact Added' WHEN f.enquiry_decision='Archive' THEN 'Archived' WHEN f.id IS NULL THEN 'New' WHEN f.enquiry_decision IN ('Send Design','Send Quotation') THEN f.enquiry_decision ELSE 'Follow up Later' END COLLATE utf8mb4_unicode_ci AS inbox_status FROM enquiries e LEFT JOIN users u ON u.id=e.assigned_to LEFT JOIN followups f ON f.id=(SELECT x.id FROM followups x WHERE x.enquiry_id=e.id ORDER BY x.activity_at DESC,x.id DESC LIMIT 1)");
   db()->prepare('INSERT IGNORE INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
  }finally{db_value('SELECT RELEASE_LOCK(?)',[$lock]);}
 }
