@@ -316,12 +316,13 @@ function crm_followup_save(array $in): array {
     // The simplified form sends a decision; legacy clients retain their existing contract.
     if(array_key_exists('followup_status',$in)){
         $decision=$in['followup_status'];
-        if(!in_array($decision,['Lead Received','Follow Up Again','No Further Follow-up'],true))throw new ApiError('Choose a valid follow-up status.',422);
+        if(!in_array($decision,['Lead Received','Follow Up Again','Send Design','Send Quotation','No Further Follow-up'],true))throw new ApiError('Choose a valid follow-up status.',422);
+        if(in_array($decision,['Send Design','Send Quotation'],true)&&empty($in['lead_id']))throw new ApiError('Select a Lead for this request.',422);
         if($decision==='Lead Received'&&!empty($in['lead_id']))throw new ApiError('Receive a new Lead from a Contact follow-up.',422);
         if(!empty($in['lead_id'])&&trim((string)($in['remarks']??''))==='')throw new ApiError('Enter the follow-up remarks.',422);
         $in['entry_type']='Follow-up';$in['activity_at']=now();$in['outcome']=null;
         $in['requirement_received']=$decision==='Lead Received';
-        $in['further_followup_required']=$decision!=='No Further Follow-up';
+        $in['further_followup_required']=in_array($decision,['Send Design','Send Quotation'],true)?!empty($in['next_followup_at']):$decision!=='No Further Follow-up';
     }
     $cid=(int)($in['contact_id']??0);$lid=(int)($in['lead_id']??0);if((bool)$cid===(bool)$lid)throw new ApiError('Link either a Contact or a Lead.',422);
     $pdo=db();$pdo->beginTransaction();
@@ -347,6 +348,12 @@ function crm_followup_save(array $in): array {
             $generated=lead_save(null,['contact_id'=>$cid,'enquiry_date'=>substr($at,0,10),'project_name'=>$in['project_name']??'','requirement'=>$in['requirement']??'','initial_temperature'=>$in['lead_temperature']??'Warm'])['data']['id'];
         }
         $fid=crm_insert_followup(['request_key'=>$key,'contact_id'=>$cid?:null,'lead_id'=>$lid?:null,'entry_type'=>$type,'activity_at'=>$at,'method'=>$type==='Follow-up'?$method:null,'outcome'=>$type==='Follow-up'?$outcome:null,'remarks'=>crm_text($in['remarks']??'',10000),'lead_status'=>$status,'lead_temperature'=>$temp,'further_followup_required'=>$required?1:0,'next_followup_at'=>$next,'generated_lead_id'=>$generated]);
+        $decision=$in['followup_status']??'';
+        if(in_array($decision,['Send Design','Send Quotation'],true)){
+            if(!$key||!$lid||$status!=='Open')throw new ApiError('Choose an open Lead and provide a request key.',422);
+            $pdo->prepare('UPDATE followups SET followup_decision=? WHERE id=?')->execute([$decision,$fid]);
+            client_request_from_lead($lid,$decision,$next,crm_text($in['remarks']??'',10000),$key);
+        }
         $pdo->commit();
     }catch(Throwable$e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}
     return ['data'=>['id'=>$fid,'generated_lead_id'=>$generated],'message'=>$generated?'Follow-up saved and Lead created.':'History saved.'];
