@@ -34,6 +34,7 @@ require __DIR__ . '/handlers/stores.php';
 require __DIR__ . '/handlers/inventory.php';
 require __DIR__ . '/handlers/crm.php';
 require __DIR__ . '/handlers/enquiries.php';
+require __DIR__ . '/handlers/client_requests.php';
 require __DIR__ . '/handlers/samples.php';
 require __DIR__ . '/handlers/job_work.php';
 require __DIR__ . '/handlers/whatsapp.php';
@@ -64,6 +65,7 @@ try {
     migrate_direct_issue_clients();
     migrate_job_work();
     migrate_enquiry_sheet();
+    migrate_client_requests();
     if ($area === 'enquiry-sync') {
         if($method!=='POST')throw new ApiError('Not found.',404);
         enquiry_sync_auth((string)($_SERVER['HTTP_X_CANDELIER_ENQUIRY_KEY']??''));
@@ -123,7 +125,7 @@ try {
         case 'materials':       materials_route($method, $parts); break;
         case 'variants':        variants_route($method, $parts); break;
         case 'item-fields':     item_fields_route($method); break;
-        case 'uploads':         if ($method !== 'POST') throw new ApiError('Not found.', 404); json_out(($_GET['kind'] ?? '') === 'drawing' ? upload_drawing() : upload_image(), 201); break;
+        case 'uploads':         if ($method !== 'POST') throw new ApiError('Not found.', 404); json_out(match($_GET['kind'] ?? '') {'drawing'=>upload_drawing(),'client-document'=>upload_client_document(),default=>upload_image()}, 201); break;
         case 'production':      production_route($method, $parts); break;
         case 'orders':          orders_route($method, $parts); break;
         case 'order-items':     order_items_route($method, $parts); break;
@@ -140,6 +142,7 @@ try {
         case 'whatsapp': whatsapp_route($method, $parts); break;
         case 'samples': samples_route($method,$parts); break;
         case 'job-work': job_work_route($method,$parts); break;
+        case 'client-requests': client_requests_route($method,$parts); break;
         case 'enquiries': enquiries_route($method, $parts); break;
         case 'contacts': contacts_route($method, $parts); break;
         case 'crm-followups': crm_followups_route($method, $parts); break;

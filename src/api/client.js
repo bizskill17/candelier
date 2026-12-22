@@ -228,3 +228,9 @@ export const tasksApi = {
   history: id => request('GET', `tasks/${id}/history`),
   remove: id => request('DELETE', `tasks/${id}`),
 };
+
+export const clientRequestsApi={
+ list:params=>request('GET','client-requests',{params}),
+ get:id=>request('GET',`client-requests/${id}`),
+ action:(id,body)=>request('POST',`client-requests/${id}/actions`,{body})
+};

@@ -112,7 +112,7 @@ function enquiry_list(): array {
  foreach($result['data'] as &$r){$r['source_data']=json_decode($r['source_data'],true);unset($r['source_hash']);}$result['view_counts']=$counts;return $result;
 }
 function enquiry_followup(int $id,array $in): array {
- require_roles(['Admin','Sales']);$decision=$in['decision']??'';if(!in_array($decision,['Create Lead','Keep as Contact','Follow up Later','Archive'],true))throw new ApiError('Choose a qualification decision.',422);
+ require_roles(['Admin','Sales']);$decision=$in['decision']??'';if(!in_array($decision,['Create Lead','Keep as Contact','Follow up Later','Send Design','Send Quotation','Archive'],true))throw new ApiError('Choose a qualification decision.',422);
  $key=crm_text($in['request_key']??'',64);if(!$key)throw new ApiError('Missing request key.',422);
  $qualificationLock = contact_identity_lock();
  $pdo=db();try{$pdo->beginTransaction();try{
@@ -123,7 +123,8 @@ function enquiry_followup(int $id,array $in): array {
  $method=$in['method']??'Call';if(!in_array($method,['Call','WhatsApp','Email','Meeting','Other'],true))throw new ApiError('Choose a follow-up method.',422);
  $remarks=crm_text($in['remarks']??'',10000);if(!$remarks)throw new ApiError('Enter discussion notes or the archive reason.',422);
  $next=crm_datetime($in['next_followup_at']??'');if(in_array($decision,['Follow up Later','Create Lead'],true)&&(!$next||$next<now()))throw new ApiError('Enter a future next follow-up date and time.',422);
- if(!in_array($decision,['Follow up Later','Create Lead'],true))$next=null;
+ if(!in_array($decision,['Follow up Later','Create Lead','Send Design','Send Quotation'],true))$next=null;
+ if($next && $next<now())throw new ApiError('Choose a future next follow-up date.',422);
  $cid=null;$lid=null;$temp=null;
  if(in_array($decision,['Create Lead','Keep as Contact'],true)){
   $matches=enquiry_matches($e);$selected=(int)($in['contact_id']??0);
@@ -140,6 +141,7 @@ function enquiry_followup(int $id,array $in): array {
   $pdo->prepare('UPDATE followups SET contact_id=?,lead_id=? WHERE enquiry_id=?')->execute([$lid?null:$cid,$lid,$id]);
  }
  crm_insert_followup(['request_key'=>$key,'enquiry_id'=>$id,'enquiry_decision'=>$decision,'contact_id'=>$lid?null:$cid,'lead_id'=>$lid,'activity_at'=>now(),'method'=>$method,'remarks'=>$remarks,'lead_status'=>$lid?'Open':null,'lead_temperature'=>$temp,'further_followup_required'=>$next?1:0,'next_followup_at'=>$next]);
+ if(in_array($decision,['Send Design','Send Quotation'],true))client_request_from_enquiry($e,$decision,$next,$remarks,$key);
  $pdo->commit();return ['data'=>enquiry_find($id),'message'=>$decision==='Create Lead'?'Follow-up saved and Lead created.':($decision==='Keep as Contact'?'Follow-up saved and Contact linked.':'Follow-up saved.')];
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
  }finally{db_value('SELECT RELEASE_LOCK(?)',[$qualificationLock]);}

@@ -10,6 +10,10 @@ export const menu = [
       { key: 'dashboard', label: 'Dashboard', path: '/', icon: LayoutDashboard },
     ],
   },
+  {heading:'Client Requests',items:[
+    {key:'pending-send-design',label:'Pending Send Design',path:'/client-requests/design',icon:Send,roles:['Admin','Sales']},
+    {key:'pending-send-quotation',label:'Pending Send Quotation',path:'/client-requests/quotation',icon:ScrollText,roles:['Admin','Sales']},
+  ]},
   {heading:'Instagram',items:[
     {key:'enquiries',label:'Instagram Inbox',path:'/enquiries',icon:ClipboardList,description:'Qualify incoming enquiries before adding Contacts or Leads.'},
     {key:'enquiry-sync-history',label:'Sync History',path:'/enquiry-sync-history',icon:ScrollText},

@@ -6,6 +6,7 @@ export function canAccessPath(path, role) {
  const base=path.split('/')[1]||'';
  if(base==='job-work'&&role!=='Store')return false;
  if(['sample-inventory','sample-issues','sample-order-issues','sample-material-out'].includes(base)&&role==='Sales')return false;
+ if(base==='client-requests')return role==='Sales';
  if(base==='enquiry-settings')return false;
  if(['enquiries','enquiry-sync-history'].includes(base)&&role==='Store')return false;
  if(['whatsapp','whatsapp-failed','whatsapp-settings'].includes(base))return false;
@@ -34,7 +35,8 @@ export function canOpenView(path, user) {
   if (user.role === 'Admin' || !Array.isArray(user.allowed_views)) return canAccessPath(normalized, user.role);
   if (!['Sales', 'Store'].includes(user.role)) return false;
   const view = views.find(item => normalized === item.path || (item.path !== '/' && normalized.startsWith(item.path + '/')));
-  if (view) return !view.adminOnly && user.allowed_views.includes(view.permissionKey || view.key);
+  if (view && ['pending-send-design','pending-send-quotation'].includes(view.key)) return user.role==='Sales' && (user.allowed_views.includes(view.key)||user.allowed_views.includes('enquiries'));
+ if (view) return !view.adminOnly && user.allowed_views.includes(view.permissionKey || view.key);
   const area = normalized.split('/')[1];
   if (area === 'low-stock') return user.allowed_views.includes('inventory');
   if (area === 'orders') return user.allowed_views.includes('orders-master');
