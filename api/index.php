@@ -34,7 +34,6 @@ require __DIR__ . '/handlers/stores.php';
 require __DIR__ . '/handlers/inventory.php';
 require __DIR__ . '/handlers/crm.php';
 require __DIR__ . '/handlers/enquiries.php';
-require __DIR__ . '/handlers/client_requests.php';
 require __DIR__ . '/handlers/samples.php';
 require __DIR__ . '/handlers/job_work.php';
 require __DIR__ . '/handlers/whatsapp.php';
@@ -65,7 +64,6 @@ try {
     migrate_direct_issue_clients();
     migrate_job_work();
     migrate_enquiry_sheet();
-    migrate_client_requests();
     if ($area === 'enquiry-sync') {
         if($method!=='POST')throw new ApiError('Not found.',404);
         enquiry_sync_auth((string)($_SERVER['HTTP_X_CANDELIER_ENQUIRY_KEY']??''));
@@ -116,6 +114,14 @@ try {
     $me = require_login();
     if ($area === 'tasks') { migrate_tasks(); migrate_task_updates(); migrate_task_log_cleanup(); }
     authorize_request($method, $area, $parts);
+    // Client request setup must never run during sign-in or unrelated API calls.
+    $clientRequestAction = $area === 'enquiries' && $method === 'POST' && ($parts[1] ?? '') === 'followups'
+        && in_array(request_body()['decision'] ?? '', ['Send Design','Send Quotation'], true);
+    $clientDocumentUpload = $area === 'uploads' && ($_GET['kind'] ?? '') === 'client-document';
+    if ($area === 'client-requests' || $clientRequestAction || $clientDocumentUpload) {
+        require_once __DIR__ . '/handlers/client_requests.php';
+        if (!$clientDocumentUpload) migrate_client_requests();
+    }
 
     switch ($area) {
         case 'tasks': tasks_route($method, $parts); break;
