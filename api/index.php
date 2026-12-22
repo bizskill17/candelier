@@ -118,9 +118,12 @@ try {
     $clientRequestAction = $area === 'enquiries' && $method === 'POST' && ($parts[1] ?? '') === 'followups'
         && in_array(request_body()['decision'] ?? '', ['Send Design','Send Quotation'], true);
     $clientDocumentUpload = $area === 'uploads' && ($_GET['kind'] ?? '') === 'client-document';
-    if ($area === 'client-requests' || $clientRequestAction || $clientDocumentUpload) {
+    $leadRequestAction = $area === 'crm-followups' && $method === 'POST'
+        && in_array(request_body()['followup_status'] ?? '', ['Send Design','Send Quotation'], true);
+    if ($area === 'client-requests' || $clientRequestAction || $clientDocumentUpload || $leadRequestAction) {
         require_once __DIR__ . '/handlers/client_requests.php';
         if (!$clientDocumentUpload) migrate_client_requests();
+        if ($area === 'client-requests' || $leadRequestAction) migrate_client_request_leads();
     }
 
     switch ($area) {

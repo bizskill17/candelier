@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {useParams} from 'react-router-dom';
+import {Link,useParams} from 'react-router-dom';
 import {Paperclip,CheckSquare,Eye,History,X} from 'lucide-react';
 import {clientRequestsApi,itemsApi,imageUrl} from '../../api/client';
 import {useAuth} from '../../auth/AuthContext';
@@ -46,9 +46,11 @@ export default function ClientRequests(){
   {error&&<p role="alert" className="text-red-600">{error}</p>}
   {loading?<p role="status">Loading requests…</p>:data&&<>
    <p className="text-xs text-gray-600">{data.total} requests</p>
-   <div className={tableWrap+' overflow-auto'}><table className="w-full text-sm"><thead><tr>{['Client Name','Mobile','Request Date','Assigned To','Next Follow-up','Status','Last Remarks','Action'].map(h=><th className={theadCls} key={h}>{h}</th>)}</tr></thead>
+   <div className={tableWrap+' overflow-auto'}><table className="w-full text-sm"><thead><tr>{['Client Name','Mobile','Source','Lead No.','Project / Requirement','Request Date','Assigned To','Next Follow-up','Status','Last Remarks','Action'].map(h=><th className={theadCls} key={h}>{h}</th>)}</tr></thead>
     <tbody>{data.data.map(r=><tr key={r.id} className="border-b border-blue-100 align-top">
-     <td className="p-2 font-medium">{r.name}</td><td className="p-2">{r.mobile||'—'}</td><td className="p-2">{fmtAt(r.requested_at)}</td><td className="p-2">{r.assigned_name||'—'}</td>
+     <td className="p-2 font-medium">{r.name}</td><td className="p-2">{r.mobile||'—'}</td>
+     <td className="p-2">{r.source_type}</td><td className="p-2">{r.lead_id?<Link className="text-brand-700 underline" to={'/leads/'+r.lead_id}>{r.lead_no}</Link>:'—'}</td>
+     <td className="max-w-xs whitespace-pre-wrap break-words p-2">{[r.project_name,r.requirement].filter(Boolean).join(' · ')||'—'}</td><td className="p-2">{fmtAt(r.requested_at)}</td><td className="p-2">{r.assigned_name||'—'}</td>
      <td className={'p-2 '+(r.next_followup_at&&r.next_followup_at< indiaNow()&&['Pending','In Progress'].includes(r.status)?'text-red-600':'')}>{fmtAt(r.next_followup_at)}</td>
      <td className="p-2">{r.status}</td><td className="whitespace-pre-wrap break-words p-2">{r.last_remarks||'—'}</td>
      <td className="p-1"><div className="flex gap-0.5">
@@ -107,6 +109,8 @@ function RequestModal({row:r,mode,kind,onClose,onSaved}){
     </>}
     <Field label="Remarks" required={action!=='Sent'} className="sm:col-span-2"><textarea rows={3} className={inputCls()} value={remarks} onChange={e=>setRemarks(e.target.value)}/></Field>
    </fieldset>:<>
+    <p>Source {r.source_type}{r.lead_no?' · '+r.lead_no:''}</p>
+    {(r.project_name||r.requirement)&&<p className="whitespace-pre-wrap">{[r.project_name,r.requirement].filter(Boolean).join(' · ')}</p>}
     <p>Requested {fmtAt(r.requested_at)} · Next follow-up {fmtAt(r.next_followup_at)}</p>
     {r.document_path&&<a className="text-brand-700 underline" href={imageUrl(r.document_path)} target="_blank" rel="noreferrer">{r.document_name}</a>}
     <h3 className="font-semibold">History</h3>

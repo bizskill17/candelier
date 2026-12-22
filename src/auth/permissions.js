@@ -35,7 +35,7 @@ export function canOpenView(path, user) {
   if (user.role === 'Admin' || !Array.isArray(user.allowed_views)) return canAccessPath(normalized, user.role);
   if (!['Sales', 'Store'].includes(user.role)) return false;
   const view = views.find(item => normalized === item.path || (item.path !== '/' && normalized.startsWith(item.path + '/')));
-  if (view && ['pending-send-design','pending-send-quotation'].includes(view.key)) return user.role==='Sales' && (user.allowed_views.includes(view.key)||user.allowed_views.includes('enquiries'));
+  if (view && ['pending-send-design','pending-send-quotation'].includes(view.key)) return user.role==='Sales' && (user.allowed_views.includes(view.key)||user.allowed_views.includes('enquiries')||user.allowed_views.includes('leads'));
  if (view) return !view.adminOnly && user.allowed_views.includes(view.permissionKey || view.key);
   const area = normalized.split('/')[1];
   if (area === 'low-stock') return user.allowed_views.includes('inventory');
