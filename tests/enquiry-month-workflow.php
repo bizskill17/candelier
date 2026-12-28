@@ -18,4 +18,5 @@ foreach(['migrate_material_categories','migrate_production_status','migrate_disp
 require __DIR__.'/enquiry-month.php';
 require __DIR__.'/contact-city.php';
 require __DIR__.'/enquiry-create.php';
+require __DIR__.'/enquiry-request-statuses.php';
 echo "CRM city and enquiry inbox integration checks passed.\n";
