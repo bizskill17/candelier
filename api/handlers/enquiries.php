@@ -85,7 +85,7 @@ function enquiry_find(int $id): array {
 }
 function enquiry_list(): array {
  $w=[];$p=[];$view=$_GET['view']??'pending';$open="e.contact_id IS NULL AND e.lead_id IS NULL AND BINARY e.inbox_status<>BINARY 'Archived'";
- $filters=['added-today'=>'e.created_at>=CURRENT_DATE() AND e.created_at<CURRENT_DATE()+INTERVAL 1 DAY','pending'=>$open,'new'=>"$open AND BINARY e.inbox_status=BINARY 'New'",'today'=>"$open AND DATE(e.next_followup_at)=CURRENT_DATE()",'overdue'=>"$open AND DATE(e.next_followup_at)<CURRENT_DATE()",'upcoming'=>"$open AND DATE(e.next_followup_at)>CURRENT_DATE()",'converted'=>'e.contact_id IS NOT NULL','archived'=>"BINARY e.inbox_status=BINARY 'Archived'",'all'=>'1=1'];
+ $filters=['added-today'=>'e.created_at>=CURRENT_DATE() AND e.created_at<CURRENT_DATE()+INTERVAL 1 DAY','pending'=>$open,'new'=>"$open AND BINARY e.inbox_status=BINARY 'New'",'today'=>"$open AND DATE(e.next_followup_at)=CURRENT_DATE()",'overdue'=>"$open AND DATE(e.next_followup_at)<CURRENT_DATE()",'upcoming'=>"$open AND DATE(e.next_followup_at)>CURRENT_DATE()",'quotation'=>"$open AND BINARY e.enquiry_decision=BINARY 'Send Quotation'",'design'=>"$open AND BINARY e.enquiry_decision=BINARY 'Send Design'",'converted'=>'e.contact_id IS NOT NULL','archived'=>"BINARY e.inbox_status=BINARY 'Archived'",'all'=>'1=1'];
 
  foreach(['source_name','city','followup_by_id']as$k)if(($_GET[$k]??'')!==''){$w[]="e.$k=:$k";$p[$k]=$_GET[$k];}
  crm_where_search($w,$p,['e.name','e.mobile','e.email','e.city','e.external_id','e.source_data']);

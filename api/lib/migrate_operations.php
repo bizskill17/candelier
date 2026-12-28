@@ -1,6 +1,7 @@
 <?php
 function migrate_operations(): void {
  migrate_operations_base();
+ migrate_enquiry_request_statuses();
  migrate_document_settings();
  $version='20261028_sample_issue_recipient_v1';
  if(db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version]))return;
@@ -54,4 +55,17 @@ function separate_legacy_samples(int $vid,float $remaining): void {
  foreach($rows as $r){$total+=(float)$r['quantity'];sample_post_line('receipt',(int)$r['receipt_id'],$r['receipt_no'],$r['receipt_date'],$vid,(float)$r['quantity']);db()->prepare("DELETE FROM stock_moves WHERE ref_type='receipt' AND ref_id=? AND variant_id=?")->execute([$r['receipt_id'],$vid]);}
  db()->prepare("UPDATE material_receipt_items x JOIN material_receipts h ON h.id=x.receipt_id SET x.inventory_type='Sample' WHERE x.variant_id=? AND h.receipt_type='Sample'")->execute([$vid]);
  $used=round($total-$remaining,3);if($used>0){stock_post('sample_legacy',$vid,'REV-'.$vid,date('Y-m-d'),[[$vid,$used]]);sample_post_line('legacy_used',$vid,'REV-'.$vid,date('Y-m-d'),$vid,-$used);}
+}
+
+// Upgrade existing installations as well as new databases; preserve all history.
+function migrate_enquiry_request_statuses(): void {
+ $version='20261228_enquiry_request_statuses_v1';
+ if(db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version]))return;
+ $lock='enquiry_status_'.substr(hash('sha256',(string)db_value('SELECT DATABASE()')),0,20);
+ if(!db_value('SELECT GET_LOCK(?,30)',[$lock]))throw new ApiError('Application update in progress.',503);
+ try {
+  if(db_value('SELECT COUNT(*) FROM app_migrations WHERE version=?',[$version]))return;
+ db()->exec("CREATE OR REPLACE VIEW crm_enquiry_current AS SELECT e.*,u.name AS assigned_name,fu.name AS followup_by_name,f.recorded_by AS followup_by_id,f.enquiry_decision,f.next_followup_at,f.remarks AS last_remarks,f.activity_at AS last_followup_at,(SELECT COUNT(*) FROM followups h WHERE h.enquiry_id=e.id) AS followup_count,CASE WHEN e.lead_id IS NOT NULL THEN 'Lead Created' WHEN e.contact_id IS NOT NULL THEN 'Contact Added' WHEN f.enquiry_decision='Archive' THEN 'Archived' WHEN f.enquiry_decision='Send Quotation' THEN 'Quotation' WHEN f.enquiry_decision='Send Design' THEN 'Design' WHEN f.id IS NULL THEN 'New' ELSE 'Follow up Later' END COLLATE utf8mb4_unicode_ci AS inbox_status FROM enquiries e LEFT JOIN users u ON u.id=e.assigned_to LEFT JOIN followups f ON f.id=(SELECT x.id FROM followups x WHERE x.enquiry_id=e.id ORDER BY x.activity_at DESC,x.id DESC LIMIT 1) LEFT JOIN users fu ON fu.id=f.recorded_by");
+  db()->prepare('INSERT INTO app_migrations(version,applied_at) VALUES(?,?)')->execute([$version,now()]);
+ } finally {db_value('SELECT RELEASE_LOCK(?)',[$lock]);}
 }
