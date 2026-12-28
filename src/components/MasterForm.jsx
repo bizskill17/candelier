@@ -43,14 +43,31 @@ export default function MasterForm({ entity, def, record, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [lookups, reloadLookup] = useLookups(def.fields);
   const [quick, setQuick] = useState(null); // { field, name, error } : add a State etc. on the spot
+  const [roles,setRoles]=useState([]);
+  const [roleError,setRoleError]=useState('');
+  const [quickSaving,setQuickSaving]=useState(false);
+  useEffect(()=>{if(entity==='users')api.lookup('user_roles').then(r=>setRoles(r.data)).catch(e=>setRoleError(e.message));},[entity]);
+  const selectRole=(name, rows=roles)=>{
+    const role=rows.find(r=>r.name===name);
+    if(!role)return;
+    setValues(v=>({...v,role:role.base_role,role_title:['Admin','Store','Sales'].includes(name)?null:name,allowed_views:roleViewGroups(role.base_role).flatMap(g=>g.items.map(i=>i.key))}));
+    setErrors(e=>({...e,role:undefined}));
+  };
   const quickAdd = async () => {
+    if(quickSaving)return;
+    setQuickSaving(true);
     try {
+      if(quick.field.ref==='user_roles'){
+        const r=await api.create('user_roles',{name:quick.name,base_role:quick.base_role});
+        const next=[...roles,r.data];setRoles(next);selectRole(r.data.name,next);toast(r.message);setQuick(null);return;
+      }
       const r = await api.create(quick.field.ref, { name: quick.name });
       await reloadLookup(quick.field.ref);
       set(quick.field.name, r.data.id);
       toast(r.message);
       setQuick(null);
-    } catch (e) { setQuick((q) => ({ ...q, error: e.fields?.name || e.message })); }
+    } catch (e) { setQuick((q) => q ? ({ ...q, error: e.fields?.name || e.message }) : q); }
+    finally{setQuickSaving(false);}
   };
   const firstInput = useRef(null);
 
@@ -116,14 +133,14 @@ export default function MasterForm({ entity, def, record, onClose, onSaved }) {
             {def.fields.map((f, i) => (
               <Field
                 key={f.name}
-                field={f}
-                value={values[f.name]}
-                error={errors[f.name]}
-                options={f.type === 'lookup' ? lookupOptions(lookups[f.ref], values[f.name]) : null}
-                onChange={(v) => set(f.name, v)}
+                field={entity==='users'&&f.name==='role'?{...f,type:'lookup'}:f}
+                value={entity==='users'&&f.name==='role'?(values.role_title||values.role):values[f.name]}
+                error={errors[f.name]||(entity==='users'&&f.name==='role'?roleError:'')}
+                options={entity==='users'&&f.name==='role'?roles.map(r=>({value:r.name,label:r.name})):f.type === 'lookup' ? lookupOptions(lookups[f.ref], values[f.name]) : null}
+                onChange={(v) => entity==='users'&&f.name==='role'?selectRole(v):set(f.name, v)}
                 inputRef={i === 0 ? firstInput : undefined}
                 isEdit={isEdit}
-                onQuickAdd={f.quickAdd && canEdit ? () => setQuick({ field: f, name: '', error: '' }) : null}
+                onQuickAdd={entity==='users'&&f.name==='role'&&canEdit?()=>setQuick({field:{...f,ref:'user_roles'},name:'',base_role:'Sales',error:''}):f.quickAdd && canEdit ? () => setQuick({ field: f, name: '', error: '' }) : null}
               />
             ))}
 
@@ -145,9 +162,10 @@ export default function MasterForm({ entity, def, record, onClose, onSaved }) {
               <label htmlFor="quick-name" className="mb-1 block text-sm font-medium text-gray-700">{quick.field.label} name</label>
               <input id="quick-name" autoFocus value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value, error: '' })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); quickAdd(); } if (e.key === 'Escape') { e.stopPropagation(); setQuick(null); } }} className={inputCls(quick.error)} />
               {quick.error && <p className="mt-1 text-xs text-red-600">{quick.error}</p>}
+              {quick.field.ref==='user_roles'&&<label className="mt-3 block text-sm">Access based on<select aria-label="Role access" value={quick.base_role} onChange={e=>setQuick({...quick,base_role:e.target.value})} className={inputCls()}><option>Sales</option><option>Store</option></select></label>}
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" onClick={() => setQuick(null)} className="btn-dismiss px-3 py-2">Cancel</button>
-                <button type="button" onClick={quickAdd} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Add</button>
+                <button type="button" disabled={quickSaving} onClick={quickAdd} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">{quickSaving?'Adding…':'Add'}</button>
               </div>
             </div>
           </div>

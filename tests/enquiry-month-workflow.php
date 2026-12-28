@@ -19,4 +19,5 @@ require __DIR__.'/enquiry-month.php';
 require __DIR__.'/contact-city.php';
 require __DIR__.'/enquiry-create.php';
 require __DIR__.'/enquiry-request-statuses.php';
+require __DIR__.'/user-role-titles.php';
 echo "CRM city and enquiry inbox integration checks passed.\n";

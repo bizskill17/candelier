@@ -73,7 +73,7 @@ export const masters = {
     columns: [
       { key: 'name', label: 'Name', sort: 'name', strong: true },
       { key: 'username', label: 'Username', sort: 'username', mono: true },
-      { key: 'role', label: 'Role', sort: 'role', badge: true },
+      { key: 'role_display', label: 'Role', sort: 'role', badge: true },
       { key: 'phone', label: 'Phone', nowrap: true, hideSm: true },
       { key: 'last_login', label: 'Last Sign-in', sort: 'last_login', datetime: true, hideSm: true },
     ],
