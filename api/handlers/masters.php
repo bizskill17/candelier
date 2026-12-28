@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../lib/user_roles.php';
 // Generic CRUD for all masters defined in entities.php.
 //
 //   GET    masters/{entity}?q=&status=active|inactive|all&page=&per_page=&sort=&dir=
@@ -11,6 +12,11 @@
 
 function masters_route(string $method, array $parts): void
 {
+    if (($parts[0]??'')==='user_roles') {
+        require_admin();
+        if($method==='POST'&&count($parts)===1){json_out(user_role_add(request_body()),201);return;}
+        throw new ApiError('Roles cannot be edited or deleted.',403);
+    }
     if (in_array($parts[0] ?? '', ['contacts','customers'], true)) {
         if (($parts[2] ?? '') === 'status' && $method === 'PATCH') { $in=request_body(); json_out(contact_save((int)$parts[1], array_replace(contact_find((int)$parts[1]), $in))); return; }
         if (($parts[0] ?? '') === 'customers' && $method === 'GET' && !isset($parts[1])) $_GET['view']='customers';
@@ -35,6 +41,11 @@ function masters_route(string $method, array $parts): void
 
 function lookup_route(string $method, array $parts): void
 {
+    if(($parts[0]??'')==='user_roles'){
+        require_admin();
+        if($method!=='GET'||count($parts)!==1)throw new ApiError('Action not allowed.',403);
+        json_out(user_role_options());return;
+    }
     if ($method !== 'GET') {
         throw new ApiError('Not found.', 404);
     }
@@ -55,6 +66,7 @@ function master_select(array $e): string
 {
     $t = $e['table'];
     $cols = ["$t.*"];
+    if($t==='users'){migrate_user_role_titles();$cols[]='COALESCE(users.role_title,users.role) AS role_display';}
     $joins = '';
     $i = 0;
     foreach ($e['joins'] ?? [] as $col => $j) {
@@ -318,12 +330,14 @@ function master_next_code(array $e): string
 function master_save(array $e, ?int $id, array $in): array
 {
     $t = $e['table'];
+    if($t==='users')$in=user_role_input($in);
     if ($id !== null) {
         master_find($e, $id); // 404 if missing
         master_guard($e, 'save', $id, $in);
     }
     $data = master_validate($e, $id, $in);
     if ($t === 'users') {
+        $data['role_title']=$in['role_title'];
         if ($data['role'] === 'Admin') {
             $data['allowed_views'] = null;
         } elseif (array_key_exists('allowed_views', $in)) {
